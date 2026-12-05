@@ -21,6 +21,7 @@ class _AuthScreenState extends State<AuthScreen>
   final _passCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _codeCtrl = TextEditingController();
+  final _serverCtrl = TextEditingController();
 
   // Bind-account fields (shown when the signed-in user is a guest).
   final _bindUserCtrl = TextEditingController();
@@ -34,11 +35,13 @@ class _AuthScreenState extends State<AuthScreen>
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
+    _serverCtrl.text = ApiClient.instance.baseUrl;
   }
 
   @override
   void dispose() {
     _tabs.dispose();
+    _serverCtrl.dispose();
     _userCtrl.dispose();
     _passCtrl.dispose();
     _phoneCtrl.dispose();
@@ -61,7 +64,15 @@ class _AuthScreenState extends State<AuthScreen>
     setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
   }
 
+  Future<void> _saveServerUrl() async {
+    final url = _serverCtrl.text.trim();
+    if (url.isNotEmpty && url != ApiClient.instance.baseUrl) {
+      await ApiClient.instance.setBaseUrl(url);
+    }
+  }
+
   Future<void> _run(Future<void> Function() fn) async {
+    await _saveServerUrl();
     setState(() {
       _busy = true;
       _error = null;
@@ -171,6 +182,21 @@ class _AuthScreenState extends State<AuthScreen>
                 ),
               ),
               const SizedBox(height: 24),
+              TextField(
+                controller: _serverCtrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Server URL / সার্ভার ঠিকানা',
+                  hintText: 'http://127.0.0.1:3000',
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'ফোনেই সার্ভার চললে 127.0.0.1:3000 রাখুন। Termux-এ npm start দিয়ে সার্ভার চালু রাখতে হবে।',
+                style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
               TabBar(
                 controller: _tabs,
                 labelColor: AppTheme.gold,

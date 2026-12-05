@@ -12,7 +12,10 @@ class ApiClient {
 
   static final ApiClient instance = ApiClient._();
 
-  String baseUrl = 'http://10.0.2.2:3000';
+  // Real phone: the Node server runs in Termux on the SAME phone, so
+  // localhost is correct. 10.0.2.2 is Android-emulator-only and fails
+  // on a real device with "Software caused connection abort (errno 103)".
+  String baseUrl = 'http://127.0.0.1:3000';
   String? token;
   Map<String, dynamic>? currentUser;
 
