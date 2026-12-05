@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../i18n.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth_screen.dart';
@@ -64,7 +65,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _saveUrl() async {
     final url = _urlCtrl.text.trim();
     if (url.isEmpty) {
-      _snack('Server URL দিন');
+      _snack(tr('enter_server_url'));
       return;
     }
     setState(() => _savingUrl = true);
@@ -72,10 +73,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await ApiClient.instance.setBaseUrl(url);
       final health = await ApiClient.instance.health();
       if (!mounted) return;
-      _snack('সার্ভার OK: ${health['step'] ?? ''} ${health['model'] ?? ''}');
+      _snack(tr('server_ok',
+          {'info': '${health['step'] ?? ''} ${health['model'] ?? ''}'}));
       setState(() {});
     } catch (e) {
-      _snack('সার্ভারে সংযোগ হয়নি: ${e.toString().replaceFirst('Exception: ', '')}');
+      _snack(tr('server_fail',
+          {'err': e.toString().replaceFirst('Exception: ', '')}));
     } finally {
       if (mounted) setState(() => _savingUrl = false);
     }
@@ -129,7 +132,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final referred = (_referral?['referred'] as List?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile / প্রোফাইল')),
+      appBar: AppBar(
+        title: Text(tr('profile')),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: Center(child: LangToggle()),
+          ),
+        ],
+      ),
       body: _loading
           ? const Center(
               child: CircularProgressIndicator(color: AppTheme.gold))
@@ -251,12 +262,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 12),
                   GoldButton(
-                    label: _savingUrl ? 'সেভ হচ্ছে…' : 'Save Server URL',
+                    label: _savingUrl ? tr('saving') : tr('save_server_url'),
                     onPressed: _savingUrl ? null : _saveUrl,
                   ),
                   const SizedBox(height: 20),
                   GoldButton(
-                    label: 'Logout / লগআউট',
+                    label: tr('logout'),
                     secondary: true,
                     onPressed: _logout,
                   ),

@@ -29,9 +29,12 @@ import 'api.dart';
 /// mp.dispose();
 /// ```
 class MultiplayerSocket {
-  MultiplayerSocket({required this.level});
+  /// [level] is the legacy level-room id. Tier/board rooms pass null:
+  /// polling then only merges the room-list summary and never re-joins
+  /// via the legacy level endpoint (that would land in a different room).
+  MultiplayerSocket({this.level});
 
-  final int level;
+  final int? level;
 
   final StreamController<Map<String, dynamic>> _stateController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -190,9 +193,12 @@ class MultiplayerSocket {
     if (roomId == null || _disposed) return;
     try {
       final last = _lastRoom;
-      // Waiting room: re-join is safe and returns the full room.
-      if (last != null && last['status'] == 'waiting') {
-        final res = await ApiClient.instance.joinRoom(level);
+      // Waiting room (legacy level rooms only): re-join is safe and
+      // returns the full room. Tier rooms have no re-join endpoint, so
+      // fall through to the summary merge instead.
+      final lvl = level;
+      if (last != null && last['status'] == 'waiting' && lvl != null) {
+        final res = await ApiClient.instance.joinRoom(lvl);
         final room = res['room'];
         if (room is Map<String, dynamic>) {
           _lastRoom = room;
@@ -248,5 +254,73 @@ class MultiplayerSocket {
     _socket = null;
     _stateController.close();
     _errorController.close();
+  }
+}
+
+/// Generic live-table socket for Dragon Tiger / Andar Bahar.
+///
+/// Listens to server-pushed state events (e.g. `dt_state`, `ab_state`).
+/// The screens ALSO poll the matching REST endpoint every 2 s, so a
+/// missing/failed socket never stalls the table — polling is the
+/// fallback and the socket is a latency improvement only.
+class LiveTableSocket {
+  LiveTableSocket({required this.events});
+
+  final List<String> events;
+
+  final StreamController<Map<String, dynamic>> _controller =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  /// Emits {'event': 'dt_state'|'ab_state', 'data': <decoded map>}.
+  Stream<Map<String, dynamic>> get states => _controller.stream;
+
+  bool get connected => _connected;
+
+  io.Socket? _socket;
+  bool _connected = false;
+  bool _disposed = false;
+
+  void connect() {
+    final token = ApiClient.instance.token;
+    if (token == null || token.isEmpty) return;
+    try {
+      final socket = io.io(
+        ApiClient.instance.baseUrl,
+        io.OptionBuilder()
+            .setTransports(['websocket'])
+            .setAuth(<String, dynamic>{'token': token})
+            .enableForceNew()
+            .build(),
+      );
+      _socket = socket;
+      socket.onConnect((_) {
+        if (_disposed) return;
+        _connected = true;
+      });
+      for (final event in events) {
+        socket.on(event, (data) {
+          if (_disposed || _controller.isClosed) return;
+          final map = data is Map<String, dynamic>
+              ? data
+              : (data is Map
+                  ? Map<String, dynamic>.from(data)
+                  : <String, dynamic>{'data': data});
+          _controller.add(<String, dynamic>{'event': event, 'data': map});
+        });
+      }
+      socket.onDisconnect((_) => _connected = false);
+      socket.onConnectError((_) => _connected = false);
+      socket.connect();
+    } catch (_) {
+      _connected = false;
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _socket?.disconnect();
+    _socket?.dispose();
+    _socket = null;
+    _controller.close();
   }
 }

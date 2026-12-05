@@ -70,6 +70,25 @@ Future<void> main() async {
   final skipReason =
       serverUp ? null : 'backend not reachable at $serverUrl — skipped';
 
+  // Probe the NEW tiers/live endpoints separately: the server worker
+  // owns them, and they may not exist yet. If they 404, the new tests
+  // are SKIPPED (not failed) with the exact gap named.
+  var tiersUp = false;
+  if (serverUp) {
+    try {
+      final api = ApiClient.instance;
+      await api.login('player1', 'player123');
+      final t = await api.listTiers();
+      tiersUp = t['tiers'] is List;
+    } catch (_) {
+      tiersUp = false;
+    }
+  }
+  final tiersSkipReason = tiersUp
+      ? null
+      : 'tiers/live endpoints not implemented server-side yet '
+          '(GET /api/game/tiers 404s) — skipped';
+
   test('health + login player1 + wallet', () async {
     final api = ApiClient.instance;
     final login = await api.login('player1', 'player123');
@@ -204,4 +223,72 @@ Future<void> main() async {
     expect(result['payout'], isA<int>());
     expect((result['hands'] as List).isNotEmpty, true);
   }, skip: skipReason);
+
+  test('tiers: 3 tiers with boots 10/50/100, boards have seats + pot',
+      () async {
+    final api = ApiClient.instance;
+    await api.login('player1', 'player123');
+    final data = await api.listTiers();
+    final tiers = data['tiers'] as List;
+    expect(tiers.length, 3);
+    final boots = <int>{
+      for (final t in tiers) (t['boot'] as num).toInt(),
+    };
+    expect(boots, <int>{10, 50, 100});
+    final ids = <String>{
+      for (final t in tiers) t['id'].toString(),
+    };
+    expect(ids, <String>{'green', 'gold', 'vip'});
+    final boards = await api.listTierBoards('green');
+    expect(boards['boards'], isA<List>());
+    if ((boards['boards'] as List).isNotEmpty) {
+      final b = (boards['boards'] as List).first as Map<String, dynamic>;
+      expect(b.containsKey('freeSeats') || b.containsKey('seatsTaken'),
+          true);
+      expect(b.containsKey('pot'), true);
+      expect(b.containsKey('boot'), true);
+    }
+  }, skip: tiersSkipReason);
+
+  test('tiers: join auto + change board returns a new room', () async {
+    final api = ApiClient.instance;
+    await api.login('player1', 'player123');
+    final join = await api.joinTier('green', auto: true);
+    final roomId = (join['roomId'] ?? join['room']?['id'])?.toString();
+    expect(roomId, isNotNull);
+    expect(roomId!.isNotEmpty, true);
+    final changed = await api.changeBoard(roomId);
+    final newRoomId =
+        (changed['roomId'] ?? changed['room']?['id'])?.toString();
+    expect(newRoomId, isNotNull);
+    expect(newRoomId!.isNotEmpty, true);
+    // Clean up: leave the (new) room.
+    await api.leaveRoom(newRoomId);
+  }, skip: tiersSkipReason);
+
+  test('live dragon tiger + andar bahar tables have phase/round/history',
+      () async {
+    final api = ApiClient.instance;
+    await api.login('player1', 'player123');
+    final dtJoin = await api.dtLiveJoin();
+    expect(dtJoin, isA<Map<String, dynamic>>());
+    final dt = await api.dtLive();
+    final dtTable = (dt['table'] ?? dt['live'] ?? dt) as Map<String, dynamic>;
+    expect(
+        dtTable.containsKey('phase') || dtTable.containsKey('status'), true);
+    if (dtTable['history'] != null) {
+      expect(dtTable['history'], isA<List>());
+    }
+    await api.dtLiveLeave();
+    final abJoin = await api.abLiveJoin();
+    expect(abJoin, isA<Map<String, dynamic>>());
+    final ab = await api.abLive();
+    final abTable = (ab['table'] ?? ab['live'] ?? ab) as Map<String, dynamic>;
+    expect(
+        abTable.containsKey('phase') || abTable.containsKey('status'), true);
+    if (abTable['history'] != null) {
+      expect(abTable['history'], isA<List>());
+    }
+    await api.abLiveLeave();
+  }, skip: tiersSkipReason);
 }

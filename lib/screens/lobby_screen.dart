@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../i18n.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'andar_bahar_screen.dart';
+import 'board_selection_screen.dart';
 import 'dragon_tiger_screen.dart';
-import 'multiplayer_room_screen.dart';
 import 'profile_screen.dart';
-import 'teenpatti_screen.dart';
 import 'wallet_screen.dart';
 
 /// Game tile definition for the lobby grid.
@@ -116,99 +116,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
         .then((_) => _refreshWallet());
   }
 
-  Future<void> _pickLevelAndPlay() async {
-    List<dynamic> levels = [];
-    try {
-      final data = await ApiClient.instance.levels();
-      levels = (data['levels'] as List?) ?? [];
-    } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''));
-      return;
-    }
-    if (!mounted) return;
-    final picked = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardBg,
-        title: const Text('Level বাছুন',
-            style: TextStyle(color: AppTheme.gold)),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: levels.length,
-            itemBuilder: (_, i) {
-              final lv = levels[i] as Map<String, dynamic>;
-              final level = (lv['level'] as num?)?.toInt() ?? (i + 1);
-              final score = (lv['score'] as num?)?.toInt() ?? 0;
-              final limit = (lv['limit'] as num?)?.toInt() ?? 0;
-              return ListTile(
-                title: Text('Level $level',
-                    style: const TextStyle(color: AppTheme.cream)),
-                subtitle: Text('Score $score • Limit $limit',
-                    style: const TextStyle(color: AppTheme.muted)),
-                trailing: const Icon(Icons.chevron_right,
-                    color: AppTheme.gold),
-                onTap: () => Navigator.pop(ctx, level),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-    if (picked != null && mounted) {
-      _chooseTeenPattiMode(picked);
-    }
-  }
-
-  /// Bots (existing table) vs Multiplayer (live room with real players).
-  Future<void> _chooseTeenPattiMode(int level) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardBg,
-        title: Text('Teen Patti — Level $level',
-            style: const TextStyle(color: AppTheme.gold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Text('🤖', style: TextStyle(fontSize: 26)),
-              title: const Text('Bots',
-                  style: TextStyle(color: AppTheme.cream)),
-              subtitle: const Text('Play vs 3 bots — instant hand',
-                  style: TextStyle(color: AppTheme.muted)),
-              onTap: () => Navigator.pop(ctx, 'bots'),
-            ),
-            ListTile(
-              leading: const Text('👥', style: TextStyle(fontSize: 26)),
-              title: const Text('Multiplayer',
-                  style: TextStyle(color: AppTheme.cream)),
-              subtitle: const Text(
-                  'Real players, 6 seats — hand starts when a 2nd player joins',
-                  style: TextStyle(color: AppTheme.muted)),
-              onTap: () => Navigator.pop(ctx, 'multiplayer'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (choice == null || !mounted) return;
-    if (choice == 'multiplayer') {
-      _open(MultiplayerRoomScreen(level: level));
-    } else {
-      _open(TeenPattiScreen(level: level));
-    }
-  }
-
   void _onTileTap(_GameTile tile) {
     if (!tile.playable) {
-      _snack('${tile.en} — Coming Soon');
+      _snack('${tile.en} — ${tr('coming_soon')}');
       return;
     }
     switch (tile.en) {
       case 'Teen Patti':
-        _pickLevelAndPlay();
+        // Board selection FIRST — never straight to a table.
+        _open(const BoardSelectionScreen());
         break;
       case 'Dragon VS Tiger':
         _open(const DragonTigerScreen());
@@ -225,7 +141,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
       final data = await ApiClient.instance.dailyBonus();
       final bonus = (data['bonus'] as num?)?.toInt() ?? 0;
       final streak = (data['streak'] as num?)?.toInt() ?? 0;
-      _snack('ডেইলি বোনাস +$bonus! স্ট্রিক: $streak দিন 🎉');
+      _snack(tr('daily_bonus_got', {
+        'bonus': fmtNum(bonus),
+        'streak': fmtNum(streak),
+      }));
       await _refreshWallet();
     } catch (e) {
       _snack(e.toString().replaceFirst('Exception: ', ''));
@@ -278,8 +197,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PATTI CIRCLE'),
+        title: Text(tr('lobby_title')),
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 8),
+            child: Center(child: LangToggle()),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: GestureDetector(
@@ -320,7 +243,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 SizedBox(
                   width: 150,
                   child: GoldButton(
-                    label: _bonusBusy ? '…' : '🎁 Daily Bonus',
+                    label: _bonusBusy ? '…' : tr('daily_bonus'),
                     onPressed: _bonusBusy ? null : _dailyBonus,
                   ),
                 ),
@@ -336,9 +259,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
-                '🎉  রেজিস্ট্রেশন বোনাস ১০০০',
-                style: TextStyle(
+              child: Text(
+                tr('promo'),
+                style: const TextStyle(
                   color: Colors.black,
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
@@ -347,7 +270,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            const SectionTitle(title: 'গেমস / Games'),
+            SectionTitle(title: tr('games')),
             const SizedBox(height: 10),
             GridView.builder(
               shrinkWrap: true,
@@ -414,11 +337,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 textAlign: TextAlign.center,
                               ),
                               if (tile.playable)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 4),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
                                   child: Text(
-                                    '▶ খেলুন',
-                                    style: TextStyle(
+                                    tr('play'),
+                                    style: const TextStyle(
                                       color: AppTheme.gold,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
@@ -439,9 +362,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 color: Colors.black54,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
-                                'SOON',
-                                style: TextStyle(
+                              child: Text(
+                                tr('coming_soon'),
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold,
@@ -458,21 +381,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
             const SizedBox(height: 18),
             Row(
               children: [
-                _smallButton('E-mail', () => _snack('E-mail: support@patticircle.example')),
+                _smallButton(tr('email'), () => _snack(tr('email_value'))),
                 const SizedBox(width: 8),
-                _smallButton('Support', () => _snack('Support: শীঘ্রই আসছে')),
+                _smallButton(tr('support'), () => _snack(tr('support_soon'))),
                 const SizedBox(width: 8),
-                _smallButton('Setting', () => _open(const ProfileScreen())),
+                _smallButton(tr('setting'), () => _open(const ProfileScreen())),
               ],
             ),
             const SizedBox(height: 8),
             Row(
               children: [
-                _smallButton('Rules', () => _snack('Rules: প্রতিটি গেমের নিয়ম গেমের ভেতরে দেখুন')),
+                _smallButton(tr('rules'), () => _snack(tr('rules_hint'))),
                 const SizedBox(width: 8),
-                _smallButton('Refer & Earn', () => _open(const ProfileScreen())),
+                _smallButton(tr('refer_earn'), () => _open(const ProfileScreen())),
                 const SizedBox(width: 8),
-                _smallButton('Get Chips', () => _open(const WalletScreen())),
+                _smallButton(tr('get_chips'), () => _open(const WalletScreen())),
               ],
             ),
             const SizedBox(height: 16),
@@ -482,12 +405,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _navIndex,
         onTap: _onNavTap,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Lobby'),
+        items: [
+          BottomNavigationBarItem(icon: const Icon(Icons.home), label: tr('lobby')),
           BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
+              icon: const Icon(Icons.account_balance_wallet),
+              label: tr('wallet')),
           BottomNavigationBarItem(
-              icon: Icon(Icons.person), label: 'Referral/Profile'),
+              icon: const Icon(Icons.person),
+              label: tr('profile_referral')),
         ],
       ),
     );

@@ -16,11 +16,15 @@ decides cards, winners and payouts.
 | Screen | Status |
 |---|---|
 | Splash (gold logo + loading) → Login / Register / Guest | ✅ |
-| Lobby: dark + gold, 17 game tiles, bottom nav | ✅ |
+| Lobby: dark + gold, 17 game tiles, bottom nav, EN\|বাং toggle | ✅ |
 | Teen Patti table: green felt oval, 6 seats, Seen/Blind badges, pot + chips, Chaal/Pack/Show, winner overlay | ✅ vs bots |
-| **Multiplayer Teen Patti room**: same table, live room with real players, turn timer, Packed/Seen/Offline badges, winner overlay | ✅ (see below) |
+| **Board selection**: tier chips Green boot 10 / Gold boot 50 / VIP boot 100, live-polled board list (name + boot fee beside it, seats taken/free, live pot, FULL badge), Auto joins emptiest board (server creates a new one if all full) | ✅ |
+| **Multiplayer Teen Patti room**: same table, live room with real players, turn timer, Packed/Seen/Offline badges, winner overlay, tier/board/boot in top bar, single "বোর্ড বদলান / Change Board" button, waiting-spectator state (cards hidden, auto-joins next hand) | ✅ |
 | Dragon VS Tiger board: red Dragon vs blue Tiger, Tie 8:1, chip picker 10/50/100/500, history strip | ✅ |
+| **LIVE Dragon VS Tiger**: shared table, phase + countdown, road history + win stats + live bot-bet counts, bets disabled outside the betting window, waiting-spectator state mid-round | ✅ |
 | Andar Bahar board: middle card, red Andar vs blue Bahar, cards dealt one by one | ✅ |
+| **LIVE Andar Bahar**: shared table, phase + countdown, joker/middle card, Andar/Bahar columns, live dealt counter, history + stats, waiting-spectator state mid-round. Win pays 2× incl. stake, 5% fee on winnings (server rule) | ✅ |
+| Language: full Bengali + English strings (`lib/i18n.dart`), EN\|বাং toggle in lobby app bar and Profile, persisted (`lang`, default Bengali), Bengali digits when Bengali | ✅ |
 | Wallet (transferable vs bonus), Transfer (live limits), Referral, Profile, Daily Bonus | ✅ |
 | Crash, Aviator, Slots, Fishing Joy, etc. | ⏳ Coming Soon (tiles shown, not playable) |
 | bKash / Nagad / any payment gateway | ❌ Not in this app by design (payments are offline) |
@@ -119,7 +123,9 @@ flutter build apk --release  # build/app/outputs/flutter-apk/app-release.apk
 | referral | `GET /api/referral/me` |
 | levels, Teen Patti | `GET /api/game/levels`, `POST /api/game/teenpatti/start`, `POST /api/game/teenpatti/action` |
 | Multiplayer rooms | `GET /api/game/rooms?level=N`, `POST /api/game/rooms/join`, `POST /api/game/rooms/leave`, `POST /api/game/rooms/action` (+ Socket.io `join_room` / `room_state`, see below) |
-| Dragon Tiger, Andar Bahar | `POST /api/game/dragon-tiger/bet`, `POST /api/game/andar-bahar/bet` |
+| Tiers / boards | `GET /api/game/tiers`, `GET /api/game/tiers/{tier}/boards`, `POST /api/game/tiers/{tier}/join {auto}`, `POST /api/game/tiers/{tier}/boards/{boardId}/join`, `POST /api/game/rooms/change-board {roomId}` |
+| LIVE Dragon Tiger / Andar Bahar | `GET /api/game/live/dragon-tiger`, `POST .../join`, `POST .../leave`, `POST .../bet {choice, amount}` (+ Socket.io `dt_state`); same shapes under `/api/game/live/andar-bahar` (+ `ab_state`) |
+| Dragon Tiger, Andar Bahar (solo) | `POST /api/game/dragon-tiger/bet`, `POST /api/game/andar-bahar/bet` |
 
 Transfer rules are enforced server-side: players max 2/day, max 500/
 transfer, new accounts locked 48h; dealers 20/day, max 5000; bonus coins
@@ -127,13 +133,19 @@ can never transfer or bet. See `lib/api.dart` (`ApiClient`).
 
 ## Multiplayer Teen Patti — how to play
 
-Lobby → **Teen Patti** → pick a level → choose **👥 Multiplayer**
-(or **🤖 Bots** for the old instant bot table, unchanged).
+Lobby → **Teen Patti** → **board selection** (pick a tier: Green boot
+10 / Gold boot 50 / VIP boot 100, then a board — or **Auto** for the
+emptiest board) → table. Back from a table returns to board selection.
+The only way to switch boards inside a table is the **"বোর্ড বদলান /
+Change Board"** button in the top bar (same tier, new roomId).
 
-- You join a 6-seat room for that level. The hand starts shortly after
+- You join a 6-seat room for that tier/board. The hand starts shortly after
   a 2nd player joins — the server holds a brief (~8 s) gather window so
   more players can sit down first. If nobody comes within 10 s, 2 bots
   (Rahim, Karim) fill seats and the hand starts anyway.
+- If you join mid-hand you are a **waiting spectator**: your cards stay
+  hidden, the action bar is disabled, and the table auto-seats you for
+  the next hand — nothing to tap.
 - You always sit bottom-centre; other players fill the seats around the
   oval in seat order. Your own cards are always visible; others' cards
   stay face-down until the hand finishes.
@@ -170,7 +182,15 @@ the server returns the full room for a player already seated in a
 waiting room), while an *active* room only merges the `listRooms`
 summary (pot / status / connected flags) until your next action
 returns the full room. The socket reconnects automatically when it
-can, and polling stops.
+can, and polling stops. Tier/board rooms never re-join via the legacy
+level endpoint while polling — they only merge the summary.
+
+Dragon Tiger and Andar Bahar live tables use the same pattern with a
+generic socket ([LiveTableSocket] in `lib/mp_socket.dart`, events
+`dt_state` / `ab_state`) plus 2 s REST polling of the live endpoints;
+a bet placed mid-round is impossible (button disabled outside the
+betting phase) and a mid-round join is a waiting spectator until the
+next betting window.
 
 ### Tests
 
@@ -180,14 +200,19 @@ DB_PATH=/tmp/patti-flutter-test.db PORT=3101 node server.js   # in ../patti-deal
 TEST_SERVER_URL=http://127.0.0.1:3101 flutter test
 ```
 
-`test/api_test.dart` (5 tests, all passing 2026-12-05): health + login +
+`test/api_test.dart` (8 tests, all passing 2026-12-05): health + login +
 wallet arithmetic; levels + Teen Patti start (pot 4, 4 players × 3 cards)
 + show to finished; Dragon Tiger + Andar Bahar bets settle with real
 cards/payouts; transfer limits (2/day, max 500) + bonus-only guest bet
 refused; **multiplayer: two raw-`http` logins (player1, player2) join
 level 1, form one room with 2 humans and 0 bots, wait out the 8 s
 gather window, alternate chaals until finished, assert
-`result != null` and pot/fee/payout are ints**. `flutter analyze`: 0 errors.
+`result != null` and pot/fee/payout are ints**; **tiers: 3 tiers with
+boots 10/50/100, boards expose freeSeats/pot/boot; join auto + change
+board returns a new roomId; live Dragon Tiger + Andar Bahar tables
+expose phase/round/history**. If the backend is not reachable, all
+tests skip (exit 0); if only the tiers/live endpoints are missing,
+those 3 tests skip with the gap named. `flutter analyze`: 0 issues.
 
 ## Known limitations (honest list)
 
@@ -201,5 +226,8 @@ gather window, alternate chaals until finished, assert
 - The 15 s turn timer on the **bot** table is display-only; the server
   never times a bot hand out. In multiplayer the 15 s turn is real
   (server auto-packs on timeout).
+- The vs-bots Teen Patti table (`lib/screens/teenpatti_screen.dart`)
+  is still in the code but no longer reachable from the lobby — Teen
+  Patti now always goes through board selection first.
 - Daily Spin from the web UI is not in the app; Daily Bonus is the real
   server-paid bonus.

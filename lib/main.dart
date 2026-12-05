@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'i18n.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'screens/auth_screen.dart';
@@ -9,6 +10,7 @@ import 'screens/lobby_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiClient.instance.loadSettings();
+  await loadLang();
   runApp(const PattiApp());
 }
 
@@ -17,11 +19,18 @@ class PattiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Patti Circle',
-      theme: AppTheme.theme,
-      debugShowCheckedModeBanner: false,
-      home: const SplashScreen(),
+    // Rebuild the whole app when the language toggles so every screen
+    // re-renders with the new strings and digit style.
+    return ValueListenableBuilder<String>(
+      valueListenable: langNotifier,
+      builder: (context, _, __) {
+        return MaterialApp(
+          title: 'Patti Circle',
+          theme: AppTheme.theme,
+          debugShowCheckedModeBanner: false,
+          home: const SplashScreen(),
+        );
+      },
     );
   }
 }

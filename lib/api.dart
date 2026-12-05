@@ -229,4 +229,57 @@ class ApiClient {
   Future<Map<String, dynamic>> roomAction(String roomId, String action) =>
       postJson('/api/game/rooms/action',
           <String, dynamic>{'roomId': roomId, 'action': action});
+
+  // ------------------------------------------------- tiers / boards
+  // Contract implemented by the server worker (tiers + live tables).
+  // Shapes: listTiers -> {tiers: [{id:'green', boot:10, ...}, ...]};
+  // boards -> {boards: [{id, name/number, boot, seatsTaken, freeSeats,
+  //   seats, pot, full, ...}]}; join/change -> {roomId, room}.
+
+  Future<Map<String, dynamic>> listTiers() =>
+      getJson('/api/game/tiers');
+
+  Future<Map<String, dynamic>> listTierBoards(String tier) =>
+      getJson('/api/game/tiers/$tier/boards');
+
+  Future<Map<String, dynamic>> joinTier(String tier, {bool auto = true}) =>
+      postJson('/api/game/tiers/$tier/join', <String, dynamic>{'auto': auto});
+
+  Future<Map<String, dynamic>> joinTierBoard(String tier, String boardId) =>
+      postJson('/api/game/tiers/$tier/boards/$boardId/join',
+          <String, dynamic>{});
+
+  Future<Map<String, dynamic>> changeBoard(String roomId) =>
+      postJson('/api/game/rooms/change-board',
+          <String, dynamic>{'roomId': roomId});
+
+  // ------------------------------------------------- live dragon tiger
+
+  Future<Map<String, dynamic>> dtLive() =>
+      getJson('/api/game/live/dragon-tiger');
+
+  Future<Map<String, dynamic>> dtLiveJoin() =>
+      postJson('/api/game/live/dragon-tiger/join', <String, dynamic>{});
+
+  Future<Map<String, dynamic>> dtLiveLeave() =>
+      postJson('/api/game/live/dragon-tiger/leave', <String, dynamic>{});
+
+  Future<Map<String, dynamic>> dtLiveBet(String choice, int amount) =>
+      postJson('/api/game/live/dragon-tiger/bet',
+          <String, dynamic>{'choice': choice, 'amount': amount});
+
+  // ------------------------------------------------- live andar bahar
+
+  Future<Map<String, dynamic>> abLive() =>
+      getJson('/api/game/live/andar-bahar');
+
+  Future<Map<String, dynamic>> abLiveJoin() =>
+      postJson('/api/game/live/andar-bahar/join', <String, dynamic>{});
+
+  Future<Map<String, dynamic>> abLiveLeave() =>
+      postJson('/api/game/live/andar-bahar/leave', <String, dynamic>{});
+
+  Future<Map<String, dynamic>> abLiveBet(String choice, int amount) =>
+      postJson('/api/game/live/andar-bahar/bet',
+          <String, dynamic>{'choice': choice, 'amount': amount});
 }

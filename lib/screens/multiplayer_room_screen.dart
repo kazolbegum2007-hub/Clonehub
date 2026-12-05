@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../i18n.dart';
 import '../mp_socket.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -12,10 +13,33 @@ import '../widgets.dart';
 /// but driven by a live server room: players come from the room state,
 /// not hardcoded bot names. You sit bottom-centre; the turn player gets
 /// a gold ring + countdown from `turnEndsAt`.
+///
+/// Two ways in:
+/// - legacy: [level] only → joins a level room via POST /rooms/join.
+/// - tier/board: [roomId] (+ [initialRoom], [tier], [boardName],
+///   [boardNumber], [boot]) from [BoardSelectionScreen].
+/// The ONLY board-switching control is the "Change Board" button, which
+/// calls POST /rooms/change-board and reconnects to the new roomId in
+/// the same tier. There is no other board/tier picker inside the table.
 class MultiplayerRoomScreen extends StatefulWidget {
-  final int level;
+  final int? level;
+  final String? roomId;
+  final Map<String, dynamic>? initialRoom;
+  final String? tier;
+  final String? boardName;
+  final int? boardNumber;
+  final int? boot;
 
-  const MultiplayerRoomScreen({required this.level, super.key});
+  const MultiplayerRoomScreen({
+    this.level,
+    this.roomId,
+    this.initialRoom,
+    this.tier,
+    this.boardName,
+    this.boardNumber,
+    this.boot,
+    super.key,
+  });
 
   @override
   State<MultiplayerRoomScreen> createState() => _MultiplayerRoomScreenState();
@@ -28,12 +52,31 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
   bool _busy = false;
   bool _joining = true;
   bool _hideCards = false;
+  bool _changingBoard = false;
+  bool _resultDismissed = false;
   String? _error;
   int _secondsLeft = 0;
   Timer? _clock;
   MultiplayerSocket? _mp;
   StreamSubscription<Map<String, dynamic>>? _roomSub;
   StreamSubscription<String>? _errorSub;
+
+  bool get _isTierRoom => widget.roomId != null;
+
+  /// Top-bar title: tier/board name + number + boot.
+  String get _roomTitle {
+    if (_isTierRoom) {
+      final board = widget.boardName ??
+          (widget.boardNumber != null
+              ? tr('board', {'n': fmtNum(widget.boardNumber!)})
+              : tr('teen_patti'));
+      final boot = widget.boot != null
+          ? ' · ${tr('boot', {'n': fmtNum(widget.boot!)})}'
+          : '';
+      return '$board$boot';
+    }
+    return '${tr('teen_patti')} 👥 — Level ${widget.level ?? ''}';
+  }
 
   @override
   void initState() {
@@ -69,13 +112,30 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
       _error = null;
     });
     try {
-      final res = await ApiClient.instance.joinRoom(widget.level);
-      final room = res['room'];
+      Map<String, dynamic>? room;
+      String? roomId;
+      if (_isTierRoom) {
+        // Already seated by the board-selection join — no second join.
+        roomId = widget.roomId;
+        room = widget.initialRoom;
+      } else {
+        final res = await ApiClient.instance.joinRoom(widget.level!);
+        final r = res['room'];
+        room = r is Map<String, dynamic>
+            ? r
+            : (r is Map ? Map<String, dynamic>.from(r) : null);
+        roomId = res['roomId']?.toString();
+      }
       if (!mounted) return;
-      final mp = MultiplayerSocket(level: widget.level);
+      final mp = MultiplayerSocket(level: _isTierRoom ? null : widget.level);
       _mp = mp;
       _roomSub = mp.roomState.listen((roomState) {
-        if (mounted) setState(() => _room = roomState);
+        if (!mounted) return;
+        setState(() {
+          // A new (non-finished) state clears a dismissed result overlay.
+          if (roomState['status'] != 'finished') _resultDismissed = false;
+          _room = roomState;
+        });
       });
       _errorSub = mp.errors.listen((msg) {
         if (mounted) {
@@ -84,10 +144,8 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         }
       });
       setState(() {
-        _roomId = res['roomId']?.toString();
-        _room = room is Map<String, dynamic>
-            ? room
-            : (room is Map ? Map<String, dynamic>.from(room) : null);
+        _roomId = roomId;
+        _room = room;
         _joining = false;
       });
       if (_roomId != null) {
@@ -101,6 +159,70 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
           _joining = false;
         });
       }
+    }
+  }
+
+  /// Change Board: the ONLY board switch in the table. Same tier, new
+  /// roomId — reconnect the socket to the new room.
+  Future<void> _changeBoard() async {
+    final roomId = _roomId;
+    if (_changingBoard || roomId == null) return;
+    setState(() => _changingBoard = true);
+    try {
+      final res = await ApiClient.instance.changeBoard(roomId);
+      final newRoomId =
+          (res['roomId'] ?? res['room']?['id'])?.toString();
+      if (newRoomId == null || newRoomId.isEmpty) {
+        throw Exception('no roomId in change-board response');
+      }
+      final r = res['room'];
+      final newRoom = r is Map<String, dynamic>
+          ? r
+          : (r is Map ? Map<String, dynamic>.from(r) : null);
+      await _mp?.leave();
+      _mp?.dispose();
+      _roomSub?.cancel();
+      _errorSub?.cancel();
+      if (!mounted) return;
+      final mp = MultiplayerSocket(level: null);
+      _mp = mp;
+      _roomSub = mp.roomState.listen((roomState) {
+        if (mounted) {
+          setState(() {
+            if (roomState['status'] != 'finished') _resultDismissed = false;
+            _room = roomState;
+          });
+        }
+      });
+      _errorSub = mp.errors.listen((msg) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(msg)));
+        }
+      });
+      setState(() {
+        _roomId = newRoomId;
+        _room = newRoom;
+        _resultDismissed = false;
+      });
+      await mp.connect(newRoomId, initialRoom: newRoom);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(tr('board_changed',
+                  {'n': fmtNum(widget.boardNumber ?? 0)}))),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _changingBoard = false);
     }
   }
 
@@ -136,6 +258,12 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
   }
 
   Future<void> _newHand() async {
+    // Tier/board rooms stay in the same room — the next hand starts
+    // there automatically. Just dismiss the result overlay.
+    if (_isTierRoom) {
+      setState(() => _resultDismissed = true);
+      return;
+    }
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -178,9 +306,29 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
   }
 
   bool get _isFinished =>
-      _room?['status'] == 'finished' || _room?['result'] != null;
+      (_room?['status'] == 'finished' || _room?['result'] != null) &&
+      !_resultDismissed;
 
   bool get _isWaiting => _room?['status'] == 'waiting';
+
+  /// Spectator mid-hand: you joined while a hand was already running.
+  /// The server marks you waiting (player.waiting / spectator / inHand
+  /// false, or room.waitingUserIds). Cards stay hidden, the action bar
+  /// is disabled, and socket/poll updates auto-seat you next hand —
+  /// no tap needed.
+  bool get _youWaiting {
+    if (!_isActive) return false;
+    final you = _you;
+    if (you == null) return false;
+    if (you['waiting'] == true ||
+        you['spectator'] == true ||
+        you['inHand'] == false) {
+      return true;
+    }
+    final waiting = _room?['waitingUserIds'];
+    if (waiting is List) return waiting.contains(_myUserId);
+    return false;
+  }
 
   bool get _isActive => _room?['status'] == 'active';
 
@@ -231,45 +379,72 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    return Scaffold(
-      backgroundColor: AppTheme.bg,
-      appBar: AppBar(
-        title: Text('Teen Patti 👥 — Level ${widget.level}'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(child: CoinPill(amount: _balanceTotal)),
-          ),
-        ],
-      ),
-      body: _joining
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null && _room == null
-              ? _buildJoinError()
-              : _room == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : Stack(
-                      children: [
-                        _buildTable(size),
-                        _buildSeats(size),
-                        _buildCentre(size),
-                        _buildTimerBar(),
-                        if (_isWaiting) _buildWaitingOverlay(),
-                        if (_busy)
-                          const Positioned(
-                            top: 8,
-                            right: 16,
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+    // Back (system or app-bar) stands you up via leaveRoom (packs if in
+    // a live hand) and returns to board selection; the table keeps
+    // running — nothing is stopped locally.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _leaveToLobby();
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.bg,
+        appBar: AppBar(
+          title: Text(_roomTitle),
+          actions: [
+            if (_isTierRoom)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: TextButton(
+                  onPressed: _changingBoard ? null : _changeBoard,
+                  child: Text(
+                    _changingBoard
+                        ? tr('changing_board')
+                        : tr('change_board'),
+                    style: const TextStyle(
+                        color: AppTheme.gold,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(child: CoinPill(amount: _balanceTotal)),
+            ),
+          ],
+        ),
+        body: _joining
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null && _room == null
+                ? _buildJoinError()
+                : _room == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : Stack(
+                        children: [
+                          _buildTable(size),
+                          _buildSeats(size),
+                          _buildCentre(size),
+                          _buildTimerBar(),
+                          if (_isWaiting) _buildWaitingOverlay(),
+                          if (_youWaiting) _buildSpectatorBanner(),
+                          if (_busy || _changingBoard)
+                            const Positioned(
+                              top: 8,
+                              right: 16,
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2),
+                              ),
                             ),
-                          ),
-                        if (_isFinished) _buildWinnerOverlay(),
-                        _buildActionBar(),
-                      ],
-                    ),
+                          if (_isFinished) _buildWinnerOverlay(),
+                          _buildActionBar(),
+                        ],
+                      ),
+      ),
     );
   }
 
@@ -283,15 +458,15 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
             const Icon(Icons.error_outline, color: AppTheme.red, size: 48),
             const SizedBox(height: 12),
             Text(
-              _error ?? 'Could not join the room',
+              _error ?? tr('could_not_join'),
               style: const TextStyle(color: AppTheme.cream, fontSize: 15),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
-            GoldButton(label: 'Try Again', onPressed: _join),
+            GoldButton(label: tr('try_again'), onPressed: _join),
             const SizedBox(height: 10),
             GoldButton(
-              label: 'Back to Lobby',
+              label: tr('back_to_lobby'),
               secondary: true,
               onPressed: () => Navigator.of(context).pop(),
             ),
@@ -394,7 +569,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
       bool isYou = false}) {
     final bool empty = player == null;
     final String name =
-        empty ? 'Empty' : (player['username'] ?? 'Player').toString();
+        empty ? tr('empty') : (player['username'] ?? 'Player').toString();
     final bool folded = player?['folded'] == true;
     final bool seen = player?['seen'] == true;
     final bool connected = player?['connected'] != false;
@@ -408,9 +583,11 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         : int.tryParse((player?['contributed'] ?? 0).toString()) ?? 0;
     final cards = _cardsOf(player ?? {});
     // Others' cards arrive as [null, null, null] until finished; yours
-    // are always visible (unless you tapped Hide).
+    // are always visible (unless you tapped Hide) — except while you
+    // are a waiting spectator mid-hand, when your cards stay hidden.
     final bool faceDown =
-        !isYou && !_isFinished && (cards.isEmpty || cards.first == null);
+        (!isYou && !_isFinished && (cards.isEmpty || cards.first == null)) ||
+            (isYou && _youWaiting);
 
     return Positioned(
       left: left,
@@ -456,7 +633,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
               ),
               if (!empty) ...[
                 Text(
-                  player['isBot'] == true ? '🤖 Bot • 🪙 $contributed' : '🪙 $contributed',
+                  player['isBot'] == true
+                      ? '${tr('bot')} • 🪙 ${fmtNum(contributed)}'
+                      : '🪙 ${fmtNum(contributed)}',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
                 _badge(
@@ -466,11 +645,11 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                   connected: connected,
                 ),
                 if (isTurn)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      'Your turn',
-                      style: TextStyle(
+                      tr('your_turn', {'s': fmtNum(_secondsLeft)}),
+                      style: const TextStyle(
                         color: AppTheme.gold,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -527,19 +706,19 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     String label;
     Color color;
     if (!connected) {
-      label = 'Offline';
+      label = tr('offline');
       color = Colors.grey;
     } else if (isWinner) {
-      label = 'WINNER';
+      label = tr('winner');
       color = AppTheme.gold;
     } else if (folded) {
-      label = 'Packed';
+      label = tr('packed');
       color = AppTheme.red;
     } else if (seen) {
-      label = 'Seen';
+      label = tr('seen');
       color = Colors.green;
     } else {
-      label = 'Blind';
+      label = tr('blind');
       color = Colors.grey;
     }
     return Container(
@@ -574,7 +753,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
               border: Border.all(color: AppTheme.gold, width: 1.5),
             ),
             child: Text(
-              'POT $_pot',
+              tr('pot', {'n': fmtNum(_pot)}),
               style: const TextStyle(
                 color: AppTheme.gold,
                 fontSize: 18,
@@ -609,11 +788,11 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
             ),
           ),
           if (_mp != null && !_mp!.usingSocket)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Polling…',
-                style: TextStyle(color: Colors.white54, fontSize: 11),
+                tr('polling'),
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
               ),
             ),
         ],
@@ -630,13 +809,15 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _isActive
-                ? (_isMyTurn
-                    ? '⏱ Your turn — $_secondsLeft s'
-                    : '⏱ $_secondsLeft s')
-                : _isWaiting
-                    ? '⏱ Waiting for players…'
-                    : '⏱ Hand finished',
+            _youWaiting
+                ? tr('waiting_spectator')
+                : _isActive
+                    ? (_isMyTurn
+                        ? tr('your_turn', {'s': fmtNum(_secondsLeft)})
+                        : tr('turn_seconds', {'s': fmtNum(_secondsLeft)}))
+                    : _isWaiting
+                        ? tr('waiting_players')
+                        : tr('hand_finished'),
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 3),
@@ -647,6 +828,44 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
             minHeight: 4,
           ),
         ],
+      ),
+    );
+  }
+
+  /// WAITING badge/state for a mid-hand spectator: cards hidden,
+  /// action bar disabled, and a note that they auto-join next hand.
+  Widget _buildSpectatorBanner() {
+    return Positioned(
+      left: 24,
+      right: 24,
+      top: MediaQuery.of(context).size.height * 0.42,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.gold),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '⏳ ${tr('waiting_spectator')}',
+              style: const TextStyle(
+                color: AppTheme.gold,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr('waiting_spectator_sub'),
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -669,9 +888,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Waiting for players…',
-              style: TextStyle(
+            Text(
+              tr('waiting_players'),
+              style: const TextStyle(
                 color: AppTheme.gold,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
@@ -679,21 +898,23 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              names.isEmpty ? 'You are alone in this room.' : 'In room: $names',
+              names.isEmpty
+                  ? tr('alone_room')
+                  : tr('in_room', {'names': names}),
               style: const TextStyle(color: Colors.white, fontSize: 13),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
-            const Text(
-              'The hand starts shortly after a 2nd player joins (brief wait so more players can sit down). If nobody comes, 2 bots join after 10s.',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
+            Text(
+              tr('hand_starts_soon'),
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 10),
             SizedBox(
               width: 140,
               child: GoldButton(
-                label: 'Leave',
+                label: tr('leave'),
                 secondary: true,
                 onPressed: _busy ? null : _leaveToLobby,
               ),
@@ -705,7 +926,8 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
   }
 
   Widget _buildActionBar() {
-    final bool showBar = _isActive && !_youFolded && _isMyTurn;
+    final bool showBar =
+        _isActive && !_youFolded && !_youWaiting && _isMyTurn;
     return Positioned(
       left: 0,
       right: 0,
@@ -724,14 +946,14 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                     children: [
                       Expanded(
                         child: GoldButton(
-                          label: 'Chaal $_chaal',
+                          label: tr('chaal', {'n': fmtNum(_chaal)}),
                           onPressed: _busy ? null : () => _doAction('chaal'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: GoldButton(
-                          label: 'Pack',
+                          label: tr('pack'),
                           secondary: true,
                           onPressed: _busy ? null : () => _doAction('pack'),
                         ),
@@ -739,7 +961,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: GoldButton(
-                          label: 'Show',
+                          label: tr('show'),
                           onPressed: _busy ? null : () => _doAction('show'),
                         ),
                       ),
@@ -758,8 +980,10 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                           },
                     child: Text(
                       _youSeen
-                          ? (_hideCards ? '👁 See Cards' : '🙈 Hide Cards')
-                          : '👁 See Cards (2× chaal)',
+                          ? (_hideCards
+                              ? tr('see_cards_seen')
+                              : tr('hide_cards'))
+                          : tr('see_cards'),
                       style: const TextStyle(color: AppTheme.gold),
                     ),
                   ),
@@ -770,18 +994,23 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                 children: [
                   Text(
                     _isFinished
-                        ? 'Hand finished'
-                        : _isWaiting
-                            ? 'Waiting for players…'
-                            : _youFolded
-                                ? 'You packed — waiting for the hand to finish'
-                                : _isActive
-                                    ? 'Waiting for your turn…'
-                                    : 'Waiting…',
+                        ? tr('hand_finished')
+                        : _youWaiting
+                            ? tr('waiting_spectator')
+                            : _isWaiting
+                                ? tr('waiting_players')
+                                : _youFolded
+                                    ? tr('you_packed')
+                                    : _isActive
+                                        ? tr('waiting_turn')
+                                        : tr('waiting'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white60),
                   ),
-                  if (_isActive && !_youFolded && !_isMyTurn) ...[
+                  if (_isActive &&
+                      !_youFolded &&
+                      !_youWaiting &&
+                      !_isMyTurn) ...[
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: _busy
@@ -795,8 +1024,10 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                             },
                       child: Text(
                         _youSeen
-                            ? (_hideCards ? '👁 See Cards' : '🙈 Hide Cards')
-                            : '👁 See Cards (2× chaal)',
+                            ? (_hideCards
+                                ? tr('see_cards_seen')
+                                : tr('hide_cards'))
+                            : tr('see_cards'),
                         style: const TextStyle(color: AppTheme.gold),
                       ),
                     ),
@@ -854,7 +1085,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
               const Text('🏆', style: TextStyle(fontSize: 40)),
               const SizedBox(height: 8),
               Text(
-                youWon ? 'You won $payout!' : '$winnerText won',
+                youWon
+                    ? tr('you_won', {'n': fmtNum(payout)})
+                    : tr('won', {'name': winnerText}),
                 style: const TextStyle(
                   color: AppTheme.gold,
                   fontSize: 20,
@@ -874,21 +1107,26 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text('Pot: $pot    Fee: $fee    Payout: $payout',
+              Text(
+                  tr('pot_fee_note', {
+                    'pot': fmtNum(pot),
+                    'fee': fmtNum(fee),
+                    'payout': fmtNum(payout),
+                  }),
                   style: const TextStyle(color: Colors.white70)),
               const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
                     child: GoldButton(
-                      label: 'New Hand',
+                      label: tr('new_hand'),
                       onPressed: _busy ? null : _newHand,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: GoldButton(
-                      label: 'Lobby',
+                      label: tr('back_to_lobby'),
                       secondary: true,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
