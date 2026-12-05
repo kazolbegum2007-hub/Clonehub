@@ -11,7 +11,7 @@ import '../widgets.dart';
 class TeenPattiScreen extends StatefulWidget {
   final int level;
 
-  const TeenPattiScreen({required this.level, Key? key}) : super(key: key);
+  const TeenPattiScreen({required this.level, super.key});
 
   @override
   State<TeenPattiScreen> createState() => _TeenPattiScreenState();
@@ -438,9 +438,9 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
+          const Row(
             mainAxisSize: MainAxisSize.min,
-            children: const [
+            children: [
               PokerChip(value: 10),
               SizedBox(width: 4),
               PokerChip(value: 50),

@@ -7,7 +7,7 @@ import '../widgets.dart';
 /// Dragon vs Tiger — proper board: history strip, red Dragon panel vs blue
 /// Tiger panel with a Tie box in the middle, chip picker, reveal animation.
 class DragonTigerScreen extends StatefulWidget {
-  const DragonTigerScreen({Key? key}) : super(key: key);
+  const DragonTigerScreen({super.key});
 
   @override
   State<DragonTigerScreen> createState() => _DragonTigerScreenState();

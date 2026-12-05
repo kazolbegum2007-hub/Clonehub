@@ -8,7 +8,7 @@ import '../widgets.dart';
 /// blue Bahar panel on the right. The dealt sequence is revealed one card
 /// at a time into the two columns until the matching card appears.
 class AndarBaharScreen extends StatefulWidget {
-  const AndarBaharScreen({Key? key}) : super(key: key);
+  const AndarBaharScreen({super.key});
 
   @override
   State<AndarBaharScreen> createState() => _AndarBaharScreenState();

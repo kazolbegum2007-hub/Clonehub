@@ -6,7 +6,7 @@ import '../theme.dart';
 class ComingSoonScreen extends StatelessWidget {
   final String title;
 
-  const ComingSoonScreen({required this.title, Key? key}) : super(key: key);
+  const ComingSoonScreen({required this.title, super.key});
 
   @override
   Widget build(BuildContext context) {
