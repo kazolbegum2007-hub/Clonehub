@@ -214,4 +214,19 @@ class ApiClient {
   Future<Map<String, dynamic>> abBet(String choice, int amount) =>
       postJson('/api/game/andar-bahar/bet',
           <String, dynamic>{'choice': choice, 'amount': amount});
+
+  // ------------------------------------------------- multiplayer rooms
+
+  Future<Map<String, dynamic>> listRooms([int? level]) => getJson(
+      level == null ? '/api/game/rooms' : '/api/game/rooms?level=$level');
+
+  Future<Map<String, dynamic>> joinRoom(int level) =>
+      postJson('/api/game/rooms/join', <String, dynamic>{'level': level});
+
+  Future<Map<String, dynamic>> leaveRoom(String roomId) =>
+      postJson('/api/game/rooms/leave', <String, dynamic>{'roomId': roomId});
+
+  Future<Map<String, dynamic>> roomAction(String roomId, String action) =>
+      postJson('/api/game/rooms/action',
+          <String, dynamic>{'roomId': roomId, 'action': action});
 }

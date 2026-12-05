@@ -5,6 +5,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'andar_bahar_screen.dart';
 import 'dragon_tiger_screen.dart';
+import 'multiplayer_room_screen.dart';
 import 'profile_screen.dart';
 import 'teenpatti_screen.dart';
 import 'wallet_screen.dart';
@@ -156,7 +157,47 @@ class _LobbyScreenState extends State<LobbyScreen> {
       ),
     );
     if (picked != null && mounted) {
-      _open(TeenPattiScreen(level: picked));
+      _chooseTeenPattiMode(picked);
+    }
+  }
+
+  /// Bots (existing table) vs Multiplayer (live room with real players).
+  Future<void> _chooseTeenPattiMode(int level) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.cardBg,
+        title: Text('Teen Patti — Level $level',
+            style: const TextStyle(color: AppTheme.gold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Text('🤖', style: TextStyle(fontSize: 26)),
+              title: const Text('Bots',
+                  style: TextStyle(color: AppTheme.cream)),
+              subtitle: const Text('Play vs 3 bots — instant hand',
+                  style: TextStyle(color: AppTheme.muted)),
+              onTap: () => Navigator.pop(ctx, 'bots'),
+            ),
+            ListTile(
+              leading: const Text('👥', style: TextStyle(fontSize: 26)),
+              title: const Text('Multiplayer',
+                  style: TextStyle(color: AppTheme.cream)),
+              subtitle: const Text(
+                  'Real players, 6 seats — hand starts when a 2nd player joins',
+                  style: TextStyle(color: AppTheme.muted)),
+              onTap: () => Navigator.pop(ctx, 'multiplayer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'multiplayer') {
+      _open(MultiplayerRoomScreen(level: level));
+    } else {
+      _open(TeenPattiScreen(level: level));
     }
   }
 
