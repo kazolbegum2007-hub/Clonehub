@@ -131,15 +131,26 @@ Future<void> main() async {
     expect(ab['result'], isIn(<String>['andar', 'bahar']));
   }, skip: skipReason);
 
-  test('transfer limits + guest cannot bet with bonus only', () async {
+  // Updated for the new-server contract: fresh guests get 100
+  // TRANSFERABLE welcome coins, so a guest CAN bet 10 — the old
+  // "guest cannot bet at all" expectation is false on the new server.
+  // What stays unbettable is the 1000 BONUS: betting more than the
+  // transferable balance still throws.
+  test('transfer limits + guest bets with welcome coins, bonus not bettable',
+      () async {
     final api = ApiClient.instance;
     await api.login('player1', 'player123');
     final limits = await api.transferLimits();
     expect(limits['maxPerDay'], 2);
     expect(limits['maxAmount'], 500);
     await api.guest();
+    final wallet = await api.wallet();
+    expect((wallet['transferable'] as num).toInt(),
+        greaterThanOrEqualTo(100));
+    final dt = await api.dtBet('dragon', 10);
+    expect(dt['result'], isIn(<String>['dragon', 'tiger', 'tie']));
     expect(
-      () async => api.dtBet('dragon', 10),
+      () async => api.dtBet('dragon', 100000),
       throwsA(isA<Exception>()),
     );
   }, skip: skipReason);
@@ -291,4 +302,90 @@ Future<void> main() async {
     }
     await api.abLiveLeave();
   }, skip: tiersSkipReason);
+
+  test('tiers: boards carry name + number', () async {
+    final api = ApiClient.instance;
+    await api.login('player1', 'player123');
+    final boards = await api.listTierBoards('green');
+    final list = boards['boards'] as List;
+    if (list.isEmpty) {
+      markTestSkipped('no tier boards to inspect');
+      return;
+    }
+    final b = list.first as Map<String, dynamic>;
+    // name/number are a new-server contract; the client derives them
+    // from the id when absent, so an old server skips, not fails.
+    if (b['name'] == null || b['number'] == null) {
+      markTestSkipped(
+          'boards do not carry name+number yet (server-side, in progress)');
+      return;
+    }
+    expect(b['name'], isA<String>());
+    expect((b['name'] as String).isNotEmpty, true);
+    expect(b['number'], isA<int>());
+  }, skip: tiersSkipReason);
+
+  test('rooms: GET room by id returns full room for a seated player',
+      () async {
+    final api = ApiClient.instance;
+    await api.login('player1', 'player123');
+    final join = await api.joinTier('green', auto: true);
+    final roomId = (join['roomId'] ?? join['room']?['id'])?.toString();
+    expect(roomId, isNotNull);
+    try {
+      final res = await api.roomById(roomId!);
+      final room = res['room'] as Map<String, dynamic>;
+      expect(room['id'].toString(), roomId);
+      expect(room['players'], isA<List>());
+      expect(room['status'], isNotNull);
+    } finally {
+      await api.leaveRoom(roomId!);
+    }
+  }, skip: tiersSkipReason);
+
+  test('tiers: raise action works on a tier board', () async {
+    final api = ApiClient.instance;
+    await api.login('player1', 'player123');
+    final join = await api.joinTier('green', auto: true);
+    final roomId = (join['roomId'] ?? join['room']?['id'])?.toString();
+    expect(roomId, isNotNull);
+    final myId = (api.currentUser?['id'] as num?)?.toInt();
+    try {
+      // Live boards play non-stop; wait for an active hand and for
+      // my turn, then raise once.
+      var raised = false;
+      for (var i = 0; i < 90 && !raised; i++) {
+        await Future.delayed(const Duration(seconds: 1));
+        final res = await api.roomById(roomId!);
+        final room = res['room'] as Map<String, dynamic>;
+        if (room['status'] != 'active') continue;
+        if (room['currentTurnUserId'] != myId) continue;
+        try {
+          final after = await api.roomAction(roomId, 'raise');
+          expect(after['room'], isA<Map>());
+          raised = true;
+        } on Exception catch (e) {
+          // Old server rejects unknown actions — skip, don't fail.
+          if (e.toString().contains('action must be')) {
+            markTestSkipped('raise not implemented server-side yet');
+            return;
+          }
+          rethrow;
+        }
+      }
+      if (!raised) {
+        markTestSkipped('my turn never came up on this board');
+      }
+    } finally {
+      await api.leaveRoom(roomId!);
+    }
+  }, skip: tiersSkipReason);
+
+  test('fresh guest has transferable >= 100 welcome coins', () async {
+    final api = ApiClient.instance;
+    await api.guest();
+    final wallet = await api.wallet();
+    expect((wallet['transferable'] as num).toInt(),
+        greaterThanOrEqualTo(100));
+  }, skip: skipReason);
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -61,14 +62,25 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
   StreamSubscription<Map<String, dynamic>>? _roomSub;
   StreamSubscription<String>? _errorSub;
 
+  /// Mutable board identity: Change Board updates these so the title
+  /// and toast always show the NEW board, not the one we joined on.
+  late String? _boardName;
+  late int? _boardNumber;
+
+  /// True once an 'active' state has been seen in THIS room since
+  /// joining (reset on join / change-board). The winner overlay only
+  /// shows after that — never for a room entered while already
+  /// 'finished'.
+  bool _sawActive = false;
+
   bool get _isTierRoom => widget.roomId != null;
 
   /// Top-bar title: tier/board name + number + boot.
   String get _roomTitle {
     if (_isTierRoom) {
-      final board = widget.boardName ??
-          (widget.boardNumber != null
-              ? tr('board', {'n': fmtNum(widget.boardNumber!)})
+      final board = _boardName ??
+          (_boardNumber != null
+              ? tr('board', {'n': fmtNum(_boardNumber!)})
               : tr('teen_patti'));
       final boot = widget.boot != null
           ? ' · ${tr('boot', {'n': fmtNum(widget.boot!)})}'
@@ -78,9 +90,19 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     return '${tr('teen_patti')} 👥 — Level ${widget.level ?? ''}';
   }
 
+  /// "green-3" -> (tier 'green', number 3).
+  ({String tier, int number})? _parseBoardId(String id) {
+    final m = RegExp(r'^([a-zA-Z]+)-(\d+)$').firstMatch(id.trim());
+    if (m == null) return null;
+    return (tier: m.group(1)!, number: int.parse(m.group(2)!));
+  }
+
   @override
   void initState() {
     super.initState();
+    _boardName = widget.boardName;
+    _boardNumber = widget.boardNumber;
+    _sawActive = false;
     _join();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _room == null) return;
@@ -134,6 +156,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         setState(() {
           // A new (non-finished) state clears a dismissed result overlay.
           if (roomState['status'] != 'finished') _resultDismissed = false;
+          if (roomState['status'] == 'active') _sawActive = true;
           _room = roomState;
         });
       });
@@ -147,6 +170,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         _roomId = roomId;
         _room = room;
         _joining = false;
+        _sawActive = room?['status'] == 'active';
       });
       if (_roomId != null) {
         await mp.connect(_roomId!, initialRoom: _room);
@@ -179,6 +203,23 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
       final newRoom = r is Map<String, dynamic>
           ? r
           : (r is Map ? Map<String, dynamic>.from(r) : null);
+      // Parse the NEW board from the response (room/board id like
+      // "green-3", or an explicit boardId/boardNumber) and update the
+      // mutable board state BEFORE reconnecting, so the title and the
+      // toast below both show the new board.
+      final newBoardId = (res['boardId'] ??
+              newRoom?['boardId'] ??
+              newRoom?['id'] ??
+              newRoomId)
+          ?.toString();
+      int? newNumber = _intOrNull(
+          res['boardNumber'] ?? newRoom?['number'] ?? newRoom?['boardNumber']);
+      if (newBoardId != null) {
+        final parsed = _parseBoardId(newBoardId);
+        if (parsed != null) {
+          newNumber ??= parsed.number;
+        }
+      }
       await _mp?.leave();
       _mp?.dispose();
       _roomSub?.cancel();
@@ -190,6 +231,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         if (mounted) {
           setState(() {
             if (roomState['status'] != 'finished') _resultDismissed = false;
+            if (roomState['status'] == 'active') _sawActive = true;
             _room = roomState;
           });
         }
@@ -204,13 +246,20 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         _roomId = newRoomId;
         _room = newRoom;
         _resultDismissed = false;
+        _sawActive = newRoom?['status'] == 'active';
+        if (newNumber != null) _boardNumber = newNumber;
+        // Keep the name in sync with the new number when we have no
+        // server-provided name (old server: derive from the id).
+        if (newNumber != null) {
+          _boardName = tr('board', {'n': fmtNum(newNumber)});
+        }
       });
       await mp.connect(newRoomId, initialRoom: newRoom);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(tr('board_changed',
-                  {'n': fmtNum(widget.boardNumber ?? 0)}))),
+                  {'n': fmtNum(_boardNumber ?? 0)}))),
         );
       }
     } catch (e) {
@@ -307,7 +356,8 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
 
   bool get _isFinished =>
       (_room?['status'] == 'finished' || _room?['result'] != null) &&
-      !_resultDismissed;
+      !_resultDismissed &&
+      _sawActive;
 
   bool get _isWaiting => _room?['status'] == 'waiting';
 
@@ -349,9 +399,50 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     return p is int ? p : int.tryParse(p.toString()) ?? 0;
   }
 
-  int get _balanceTotal {
-    final t = _balance?['total'] ?? 0;
+  int get _walletTransferable {
+    final t = _balance?['transferable'] ?? 0;
     return t is int ? t : int.tryParse(t.toString()) ?? 0;
+  }
+
+  int? _intOrNull(dynamic v) {
+    if (v == null) return null;
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v.toString());
+  }
+
+  /// Players still in the hand (not folded, not waiting/spectating).
+  /// Show is only offered when exactly 2 remain.
+  int get _inHandCount {
+    var n = 0;
+    for (final p in _players) {
+      if (p['folded'] == true) continue;
+      if (p['waiting'] == true ||
+          p['spectator'] == true ||
+          p['inHand'] == false) {
+        continue;
+      }
+      n++;
+    }
+    return n;
+  }
+
+  /// Localised short label for a player's last action, or null to hide.
+  String? _lastActionLabel(dynamic action) {
+    switch (action?.toString().toLowerCase()) {
+      case 'chaal':
+        return tr('la_chaal');
+      case 'pack':
+        return tr('la_pack');
+      case 'show':
+        return tr('la_show');
+      case 'see':
+        return tr('la_see');
+      case 'raise':
+        return tr('la_raise');
+      default:
+        return null;
+    }
   }
 
   List<dynamic> _cardsOf(Map<String, dynamic> player) {
@@ -409,9 +500,13 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                   ),
                 ),
               ),
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Center(child: LangToggle()),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Center(child: CoinPill(amount: _balanceTotal)),
+              child: Center(child: CoinPill(amount: _walletTransferable)),
             ),
           ],
         ),
@@ -519,9 +614,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     );
   }
 
-  /// Seat slots around the oval. You are always bottom-centre; the other
-  /// players fill the surrounding slots in seat order. Slots are computed
-  /// from the screen width so the table fits at 380 px.
+  /// Seat slots around the oval, by seat index 0..5: top row (0-2),
+  /// right side (3), bottom-centre (4), left side (5). You are rendered
+  /// in YOUR seat slot (gold ring), wherever that is.
   List<Offset> _slots(Size size) {
     const seatW = 108.0;
     const leftX = 6.0;
@@ -530,35 +625,33 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     final h = size.height;
     return [
       Offset(leftX, h * 0.09),
-      Offset(cx - 72, h * 0.03),
-      Offset(cx + 72, h * 0.03),
+      Offset(cx, h * 0.03),
       Offset(rightX, h * 0.09),
       Offset(rightX, h * 0.36),
+      Offset(cx, h * 0.66),
       Offset(leftX, h * 0.36),
     ];
   }
 
   Widget _buildSeats(Size size) {
-    final you = _you;
-    final others = _players
-        .where((p) => p['userId'] != _myUserId)
-        .toList()
-      ..sort((a, b) =>
-          ((a['seat'] as num?)?.toInt() ?? 0) -
-          ((b['seat'] as num?)?.toInt() ?? 0));
+    // EXACTLY 6 seats, built from the server `seat` values (0-5).
+    // Unfilled slots show Empty; no extra bottom-centre "you" slot.
+    final bySeat = <int, Map<String, dynamic>>{};
+    for (final p in _players) {
+      final seat = p['seat'];
+      final idx = seat is num ? seat.toInt() : int.tryParse('$seat');
+      if (idx != null && idx >= 0 && idx < 6) bySeat[idx] = p;
+    }
     final slots = _slots(size);
     final children = <Widget>[];
-    for (var i = 0; i < slots.length; i++) {
-      final player = i < others.length ? others[i] : null;
+    for (var i = 0; i < 6; i++) {
+      final player = bySeat[i];
       children.add(_seat(size,
-          left: slots[i].dx, top: slots[i].dy, player: player));
+          left: slots[i].dx,
+          top: slots[i].dy,
+          player: player,
+          isYou: player != null && player['userId'] == _myUserId));
     }
-    // You — bottom-centre.
-    children.add(_seat(size,
-        left: size.width / 2 - 54,
-        top: size.height * 0.66,
-        player: you,
-        isYou: true));
     return Stack(children: children);
   }
 
@@ -601,23 +694,33 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                decoration: isTurn
-                    ? BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.gold, width: 3),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.gold.withValues(alpha: 0.7),
-                            blurRadius: 10,
-                          ),
-                        ],
-                      )
-                    : null,
-                child: AvatarCircle(
-                  name: name,
-                  size: 46,
-                  goldRing: isYou || isWinner,
+              // Timer RING around the turn player's avatar: gold, red
+              // under 5 s. The linear bar at the bottom stays too.
+              SizedBox(
+                width: 54,
+                height: 54,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (isTurn)
+                      SizedBox(
+                        width: 54,
+                        height: 54,
+                        child: CircularProgressIndicator(
+                          value: (_secondsLeft / 15).clamp(0.0, 1.0),
+                          strokeWidth: 3,
+                          color: _secondsLeft <= 5
+                              ? AppTheme.red
+                              : AppTheme.gold,
+                          backgroundColor: Colors.white24,
+                        ),
+                      ),
+                    AvatarCircle(
+                      name: name,
+                      size: 46,
+                      goldRing: isYou || isWinner,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 2),
@@ -644,6 +747,25 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                   isWinner: isWinner,
                   connected: connected,
                 ),
+                // Last-action pill from player['lastAction'] (new
+                // server); hidden when absent (old server).
+                if (_lastActionLabel(player['lastAction']) != null)
+                  Container(
+                    margin: const EdgeInsets.only(top: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: AppTheme.gold.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _lastActionLabel(player['lastAction'])!,
+                      style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ),
                 if (isTurn)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -656,6 +778,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                       ),
                     ),
                   ),
+                // Bot thinking dots under the turn bot's avatar.
+                if (isTurn && player['isBot'] == true)
+                  const _ThinkingDots(),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -666,18 +791,46 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                         : null;
                     final bool down =
                         faceDown || (isYou && _hideCards) || card == null;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                      child: PlayingCard(
-                        card: down ? null : card,
-                        faceDown: down,
-                        width: 34,
-                        height: 50,
+                    // Card flip at showdown: scale + rotation when the
+                    // revealed state changes.
+                    return AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 450),
+                      transitionBuilder: (child, animation) {
+                        final curved = CurvedAnimation(
+                            parent: animation, curve: Curves.easeInOut);
+                        return ScaleTransition(
+                          scale: Tween<double>(begin: 0.6, end: 1)
+                              .animate(curved),
+                          child: RotationTransition(
+                            turns: Tween<double>(begin: 0.25, end: 0)
+                                .animate(curved),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        key: ValueKey(
+                            '${_isFinished}_${card?['label'] ?? card?['rank'] ?? 'down'}_$i'),
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 1.5),
+                        child: PlayingCard(
+                          card: down ? null : card,
+                          faceDown: down,
+                          width: 34,
+                          height: 50,
+                        ),
                       ),
                     );
                   }),
                 ),
-                if (_isFinished && handName != null && handName.isNotEmpty)
+                // Hand-rank badge: under YOUR cards whenever you are in
+                // the hand and have cards (the server reveals your own
+                // handName to you); for everyone else only at showdown.
+                if (handName != null &&
+                    handName.isNotEmpty &&
+                    ((isYou &&
+                            cards.any((c) => c is Map<String, dynamic>)) ||
+                        _isFinished))
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
@@ -935,7 +1088,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         decoration: const BoxDecoration(
-          color: Color(0xFF10182E),
+          color: AppTheme.cardBg,
           border: Border(top: BorderSide(color: Colors.white12)),
         ),
         child: showBar
@@ -953,18 +1106,28 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: GoldButton(
-                          label: tr('pack'),
-                          secondary: true,
-                          onPressed: _busy ? null : () => _doAction('pack'),
+                          label: tr('raise'),
+                          onPressed: _busy ? null : () => _doAction('raise'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: GoldButton(
-                          label: tr('show'),
-                          onPressed: _busy ? null : () => _doAction('show'),
+                          label: tr('pack'),
+                          secondary: true,
+                          onPressed: _busy ? null : () => _doAction('pack'),
                         ),
                       ),
+                      if (_inHandCount == 2) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: GoldButton(
+                            label: tr('show'),
+                            onPressed:
+                                _busy ? null : () => _doAction('show'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -1068,33 +1231,58 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         .contains(myName.toLowerCase());
 
     return Positioned.fill(
-      child: Container(
-        color: Colors.black.withValues(alpha: 0.72),
-        alignment: Alignment.center,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 32),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppTheme.cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.gold, width: 2),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('🏆', style: TextStyle(fontSize: 40)),
-              const SizedBox(height: 8),
-              Text(
-                youWon
-                    ? tr('you_won', {'n': fmtNum(payout)})
-                    : tr('won', {'name': winnerText}),
-                style: const TextStyle(
-                  color: AppTheme.gold,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
+      child: Stack(
+        children: [
+          Container(
+            color: Colors.black.withValues(alpha: 0.72),
+            alignment: Alignment.center,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppTheme.cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppTheme.gold, width: 2),
               ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🏆', style: TextStyle(fontSize: 40)),
+                  const SizedBox(height: 8),
+                  if (youWon) ...[
+                    Text(
+                      tr('you_won_label'),
+                      style: const TextStyle(
+                        color: AppTheme.gold,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    // Payout counts up from 0 over ~750 ms.
+                    TweenAnimationBuilder<int>(
+                      tween: IntTween(begin: 0, end: payout),
+                      duration: const Duration(milliseconds: 750),
+                      builder: (context, value, _) => Text(
+                        '🪙 ${fmtNum(value)}',
+                        style: const TextStyle(
+                          color: AppTheme.gold,
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ] else
+                    Text(
+                      tr('won', {'name': winnerText}),
+                      style: const TextStyle(
+                        color: AppTheme.gold,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
               const SizedBox(height: 10),
               ...handLines.map(
                 (line) => Padding(
@@ -1136,6 +1324,125 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
             ],
           ),
         ),
+      ),
+          // Falling gold confetti when YOU won (auto-stops).
+          if (youWon) const _ConfettiOverlay(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bot thinking dots: cycles 1–3 dots every 400 ms.
+class _ThinkingDots extends StatefulWidget {
+  const _ThinkingDots();
+
+  @override
+  State<_ThinkingDots> createState() => _ThinkingDotsState();
+}
+
+class _ThinkingDotsState extends State<_ThinkingDots> {
+  int _dots = 1;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 400), (_) {
+      if (mounted) setState(() => _dots = _dots % 3 + 1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        '${'●' * _dots} ${tr('thinking')}',
+        style: const TextStyle(color: AppTheme.muted, fontSize: 10),
+      ),
+    );
+  }
+}
+
+/// Falling gold confetti dots for a win (~26 dots, ~2.5 s, then stops).
+class _ConfettiOverlay extends StatefulWidget {
+  const _ConfettiOverlay();
+
+  @override
+  State<_ConfettiOverlay> createState() => _ConfettiOverlayState();
+}
+
+class _ConfettiOverlayState extends State<_ConfettiOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final List<({double x, double delay, double size, double speed})>
+      _dots;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2500),
+    )..forward();
+    final rand = math.Random(7);
+    _dots = List.generate(26, (_) {
+      return (
+        x: rand.nextDouble(),
+        delay: rand.nextDouble() * 0.5,
+        size: 5 + rand.nextDouble() * 6,
+        speed: 0.7 + rand.nextDouble() * 0.6,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final h = constraints.maxHeight;
+              final w = constraints.maxWidth;
+              return Stack(
+                children: _dots.map((d) {
+                  final progress =
+                      ((_ctrl.value - d.delay) / d.speed).clamp(0.0, 1.0);
+                  return Positioned(
+                    left: d.x * w,
+                    top: progress * h,
+                    child: Opacity(
+                      opacity: 1 - progress,
+                      child: Container(
+                        width: d.size,
+                        height: d.size,
+                        decoration: const BoxDecoration(
+                          color: AppTheme.gold,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          );
+        },
       ),
     );
   }

@@ -148,8 +148,8 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     return p is int ? p : int.tryParse(p.toString()) ?? 0;
   }
 
-  int get _balanceTotal {
-    final t = balance?['total'] ?? 0;
+  int get _walletTransferable {
+    final t = balance?['transferable'] ?? 0;
     return t is int ? t : int.tryParse(t.toString()) ?? 0;
   }
 
@@ -171,7 +171,7 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: Center(child: CoinPill(amount: _balanceTotal)),
+            child: Center(child: CoinPill(amount: _walletTransferable)),
           ),
         ],
       ),
@@ -503,7 +503,7 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         decoration: const BoxDecoration(
-          color: Color(0xFF10182E),
+          color: AppTheme.cardBg,
           border: Border(top: BorderSide(color: Colors.white12)),
         ),
         child: showBar

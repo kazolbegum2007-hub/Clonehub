@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 class AppTheme {
   static const Color gold = Color(0xFFF5C542);
   static const Color goldDark = Color(0xFFC9920E);
-  static const Color bg = Color(0xFF0A0F1E);
-  static const Color cardBg = Color(0xFF141B2E);
+  static const Color bg = Color(0xFF071510);
+  static const Color cardBg = Color(0xFF0A2015);
   static const Color felt = Color(0xFF0B6B3A);
   static const Color feltDark = Color(0xFF084E2B);
   static const Color red = Color(0xFFE53935);

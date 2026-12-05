@@ -306,9 +306,15 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
     return t is int ? t : int.tryParse(t.toString()) ?? 0;
   }
 
-  int get _balanceTotal {
-    final t = _balance?['total'] ?? 0;
-    return t is int ? t : int.tryParse(t.toString()) ?? 0;
+  /// Winning side of the finished round: 'dragon' | 'tiger' | 'tie'.
+  String? get _resultCode {
+    if (_phase != 'result') return null;
+    final result =
+        (_live?['result'] ?? _live?['winner'] ?? '').toString().toLowerCase();
+    if (result.contains('dragon')) return 'dragon';
+    if (result.contains('tiger')) return 'tiger';
+    if (result.contains('tie')) return 'tie';
+    return null;
   }
 
   void _showError(String msg) {
@@ -373,9 +379,13 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
         appBar: AppBar(
           title: Text(tr('dragon_tiger')),
           actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Center(child: LangToggle()),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Center(child: CoinPill(amount: _balanceTotal)),
+              child: Center(child: CoinPill(amount: _transferable)),
             ),
           ],
         ),
@@ -499,37 +509,39 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
           style: const TextStyle(color: AppTheme.muted, fontSize: 12),
         ),
         const SizedBox(height: 6),
-        SizedBox(
-          height: 34,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: history.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemBuilder: (context, i) {
-              final h = history[i];
-              final Color c = h == 'D'
-                  ? AppTheme.red
-                  : h == 'T'
-                      ? AppTheme.blue
-                      : Colors.green;
-              return Container(
-                width: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c,
-                  borderRadius: BorderRadius.circular(17),
-                  border: Border.all(color: Colors.white30),
-                ),
-                child: Text(
-                  h,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13),
-                ),
-              );
-            },
+        // 2-row x 10-column road grid (newest first), not a strip.
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 10,
+            mainAxisSpacing: 5,
+            crossAxisSpacing: 5,
           ),
+          itemCount: history.length > 20 ? 20 : history.length,
+          itemBuilder: (context, i) {
+            final h = history[i];
+            final Color c = h == 'D'
+                ? AppTheme.red
+                : h == 'T'
+                    ? AppTheme.blue
+                    : Colors.green;
+            return Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.white30),
+              ),
+              child: Text(
+                h,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -583,9 +595,12 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
         _cardOf(isDragon ? 'dragonCard' : 'tigerCard') ??
             _cardOf(key);
     final bool revealed = _phase == 'result' && card != null;
+    // Winning side glows gold on result.
+    final bool isWinner = _resultCode == key;
     return GestureDetector(
       onTap: _bettingOpen ? () => setState(() => _choice = key) : null,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 400),
         height: 230,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -598,17 +613,29 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
           ),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? AppTheme.gold : Colors.white24,
-            width: selected ? 3 : 1,
+            color: isWinner
+                ? AppTheme.gold
+                : selected
+                    ? AppTheme.gold
+                    : Colors.white24,
+            width: isWinner || selected ? 3 : 1,
           ),
-          boxShadow: selected
+          boxShadow: isWinner
               ? [
                   BoxShadow(
-                      color: AppTheme.gold.withValues(alpha: 0.5),
-                      blurRadius: 12,
-                      spreadRadius: 1)
+                    color: AppTheme.gold.withValues(alpha: 0.8),
+                    blurRadius: 16,
+                    spreadRadius: 2,
+                  ),
                 ]
-              : null,
+              : selected
+                  ? [
+                      BoxShadow(
+                          color: AppTheme.gold.withValues(alpha: 0.5),
+                          blurRadius: 12,
+                          spreadRadius: 1)
+                    ]
+                  : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -646,18 +673,34 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
 
   Widget _tieBox() {
     final bool selected = _choice == 'tie';
+    // Tie glows GREEN on a tie result.
+    final bool isWinner = _resultCode == 'tie';
     return GestureDetector(
       onTap: _bettingOpen ? () => setState(() => _choice = 'tie') : null,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 400),
         width: 64,
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 70),
         decoration: BoxDecoration(
           color: Colors.green.shade800,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? AppTheme.gold : Colors.white24,
-            width: selected ? 3 : 1,
+            color: isWinner
+                ? Colors.greenAccent
+                : selected
+                    ? AppTheme.gold
+                    : Colors.white24,
+            width: isWinner || selected ? 3 : 1,
           ),
+          boxShadow: isWinner
+              ? [
+                  BoxShadow(
+                    color: Colors.greenAccent.withValues(alpha: 0.8),
+                    blurRadius: 16,
+                    spreadRadius: 2,
+                  ),
+                ]
+              : null,
         ),
         alignment: Alignment.center,
         child: Column(
@@ -768,7 +811,7 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
   }
 
   Widget _buildChipPicker() {
-    const chips = [10, 50, 100, 500];
+    const chips = [10, 50, 100, 500, 1000];
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: chips.map((v) {

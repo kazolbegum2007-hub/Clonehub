@@ -220,6 +220,12 @@ class ApiClient {
   Future<Map<String, dynamic>> listRooms([int? level]) => getJson(
       level == null ? '/api/game/rooms' : '/api/game/rooms?level=$level');
 
+  /// Single-room fetch (new server): GET /api/game/rooms/:roomId,
+  /// returns {'room': ...} for a seated player, 400 otherwise.
+  /// Old servers 404 — callers must fall back to the list summary.
+  Future<Map<String, dynamic>> roomById(String roomId) =>
+      getJson('/api/game/rooms/$roomId');
+
   Future<Map<String, dynamic>> joinRoom(int level) =>
       postJson('/api/game/rooms/join', <String, dynamic>{'level': level});
 

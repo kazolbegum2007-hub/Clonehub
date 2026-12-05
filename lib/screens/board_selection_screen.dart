@@ -5,21 +5,27 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../i18n.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'multiplayer_room_screen.dart';
+import 'wallet_screen.dart';
 
 /// Board selection — the FIRST screen after tapping Teen Patti in the
 /// lobby. Never goes straight to a table.
 ///
 /// Tier chips (Green boot 10 / Gold boot 50 / VIP boot 100), then the
 /// selected tier's board list, live-polled every 2 s. Each row shows the
-/// board name/number + board fee (boot) beside it, seats taken, free
-/// seats, live pot, and a FULL badge when full. Tapping a board joins
-/// it (full → toast + fall back to Auto). Auto joins the emptiest board
-/// in the tier (server auto-picks; if all are full the server creates
-/// a new board). On join success, navigates to the multiplayer room
-/// with that roomId. Back from a table returns here.
+/// board name + gold fee pill (boot) beside it, seats taken, free
+/// seats, live pot while the board is betting (else "Waiting for next
+/// hand"), and a green Sit button (red FULL badge when full). Tapping
+/// a board joins it (full → toast + fall back to Auto). Auto joins the
+/// emptiest board in the tier (server auto-picks; if all are full the
+/// server creates a new board). On join success, navigates to the
+/// multiplayer room with that roomId. Back from a table returns here.
 class BoardSelectionScreen extends StatefulWidget {
-  const BoardSelectionScreen({super.key});
+  const BoardSelectionScreen({super.key, this.initialTier});
+
+  /// Tier to open on (lobby banner passes 'green'); default 'green'.
+  final String? initialTier;
 
   @override
   State<BoardSelectionScreen> createState() => _BoardSelectionScreenState();
@@ -33,7 +39,7 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
   ];
 
   List<Map<String, dynamic>> _tiers = _fallbackTiers;
-  String _tier = 'green';
+  late String _tier;
   List<Map<String, dynamic>> _boards = [];
   bool _loadingTiers = true;
   bool _loadingBoards = true;
@@ -41,10 +47,15 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
   String? _error;
   Timer? _pollTimer;
 
+  /// Transferable (playable) balance; null until the wallet loads.
+  int? _walletTransferable;
+
   @override
   void initState() {
     super.initState();
+    _tier = widget.initialTier ?? 'green';
     _loadTiers();
+    _refreshWallet();
     _pollTimer = Timer.periodic(
         const Duration(milliseconds: 2000), (_) => _refreshBoards());
   }
@@ -59,6 +70,13 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
     if (v is int) return v;
     if (v is num) return v.toInt();
     return int.tryParse(v.toString()) ?? fallback;
+  }
+
+  int? _intOrNull(dynamic v) {
+    if (v == null) return null;
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v.toString());
   }
 
   Map<String, dynamic> get _selectedTier {
@@ -80,6 +98,18 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
         return tr('vip_table');
       default:
         return id;
+    }
+  }
+
+  Future<void> _refreshWallet() async {
+    try {
+      final data = await ApiClient.instance.wallet();
+      if (mounted) {
+        setState(() => _walletTransferable =
+            (data['transferable'] as num?)?.toInt());
+      }
+    } catch (_) {
+      // Balance pill hides on failure; the join check just skips.
     }
   }
 
@@ -140,17 +170,35 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  /// "green-1" -> (tier 'green', number 1). Used when the server sends
+  /// no explicit name/number (old server).
+  ({String tier, int number})? _parseBoardId(String id) {
+    final m = RegExp(r'^([a-zA-Z]+)-(\d+)$').firstMatch(id.trim());
+    if (m == null) return null;
+    return (tier: m.group(1)!, number: int.parse(m.group(2)!));
+  }
+
   String _boardName(Map<String, dynamic> b) {
     final name = b['name']?.toString();
     if (name != null && name.isNotEmpty) return name;
-    final num = b['number'] ?? b['boardNumber'] ?? b['boardNo'];
-    if (num != null) return tr('board', {'n': fmtNum(_intOf(num))});
+    final num = _boardNumberOf(b);
+    if (num != null) return tr('board', {'n': fmtNum(num)});
     final id = b['id']?.toString() ?? '';
     return id.isNotEmpty ? '${tr('teen_patti')} $id' : tr('board', {'n': '?'});
   }
 
+  int? _boardNumberOf(Map<String, dynamic> b) {
+    final num = _intOrNull(
+        b['number'] ?? b['boardNumber'] ?? b['boardNo']);
+    if (num != null) return num;
+    final id = b['id']?.toString() ?? '';
+    return _parseBoardId(id)?.number;
+  }
+
   int _seatsTaken(Map<String, dynamic> b) {
     if (b['seatsTaken'] != null) return _intOf(b['seatsTaken']);
+    // New server sends playerCount, not seatsTaken.
+    if (b['playerCount'] != null) return _intOf(b['playerCount']);
     final players = b['players'];
     if (players is List) return players.length;
     if (b['seated'] != null) return _intOf(b['seated']);
@@ -168,6 +216,42 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
     return _freeSeats(b) <= 0;
   }
 
+  /// True while the board is mid-hand (live pot shown in gold).
+  /// Missing status (old server): treat a non-zero pot as live.
+  bool _isBetting(Map<String, dynamic> b) {
+    final status = b['status']?.toString().toLowerCase();
+    if (status == null || status.isEmpty) return _intOf(b['pot']) > 0;
+    return status == 'active' ||
+        status == 'betting' ||
+        status == 'playing' ||
+        status == 'inprogress' ||
+        status == 'in_progress';
+  }
+
+  /// Blocks the join with a plain message + Wallet offer when the
+  /// playable balance is known and below the tier boot.
+  bool _checkCoins() {
+    final have = _walletTransferable;
+    if (have != null && have < _boot) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('no_coins_dealer')),
+          action: SnackBarAction(
+            label: tr('wallet'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const WalletScreen()),
+              ).then((_) => _refreshWallet());
+            },
+          ),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _joinBoard(Map<String, dynamic> board) async {
     if (_joining) return;
     if (_isFull(board)) {
@@ -175,6 +259,7 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
       await _joinAuto();
       return;
     }
+    if (!_checkCoins()) return;
     setState(() => _joining = true);
     try {
       final boardId = board['id']?.toString() ?? '';
@@ -189,6 +274,7 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
 
   Future<void> _joinAuto() async {
     if (_joining) return;
+    if (!_checkCoins()) return;
     setState(() => _joining = true);
     try {
       final res = await ApiClient.instance.joinTier(_tier, auto: true);
@@ -220,13 +306,15 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
           initialRoom: roomMap,
           tier: _tier,
           boardName: board != null ? _boardName(board) : null,
-          boardNumber: board != null
-              ? _intOf(board['number'] ?? board['boardNumber'] ?? 0)
-              : null,
+          boardNumber:
+              board != null ? _boardNumberOf(board) : null,
           boot: _boot,
         ),
       ),
-    ).then((_) => _refreshBoards());
+    ).then((_) {
+      _refreshBoards();
+      _refreshWallet();
+    });
   }
 
   void _selectTier(String id) {
@@ -245,11 +333,25 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
       backgroundColor: AppTheme.bg,
       appBar: AppBar(
         title: Text(tr('choose_board')),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 12),
+        actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 8),
             child: Center(child: LangToggle()),
           ),
+          if (_walletTransferable != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const WalletScreen()),
+                  ).then((_) => _refreshWallet());
+                },
+                child: Center(
+                    child: CoinPill(amount: _walletTransferable!)),
+              ),
+            ),
         ],
       ),
       body: Column(
@@ -276,9 +378,24 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
                 final id = t['id']?.toString() ?? '';
                 final selected = id == _tier;
                 final boot = _intOf(t['boot'], 10);
+                final players = _intOrNull(t['players'] ??
+                    t['playerCount'] ??
+                    t['livePlayers'] ??
+                    t['playing']);
+                final boards = _intOrNull(
+                    t['boards'] ?? t['boardCount'] ?? t['liveBoards']);
+                var label =
+                    '${_tierLabel(id)} · ${tr('boot', {'n': fmtNum(boot)})}';
+                if (players != null) {
+                  label +=
+                      ' · ${tr('live_players', {'n': fmtNum(players)})}';
+                }
+                if (boards != null) {
+                  label += ' · ${tr('boards_live', {'n': fmtNum(boards)})}';
+                }
                 return ChoiceChip(
                   label: Text(
-                    '${_tierLabel(id)} · ${tr('boot', {'n': fmtNum(boot)})}',
+                    label,
                     style: TextStyle(
                       color: selected ? Colors.black : AppTheme.cream,
                       fontWeight: FontWeight.bold,
@@ -359,6 +476,7 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
     final free = _freeSeats(board);
     final pot = _intOf(board['pot']);
     final boot = _intOf(board['boot'], _boot);
+    final betting = _isBetting(board);
     return InkWell(
       onTap: _joining ? null : () => _joinBoard(board),
       borderRadius: BorderRadius.circular(14),
@@ -376,13 +494,38 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    _boardName(board),
-                    style: const TextStyle(
-                      color: AppTheme.cream,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                  // Board name + GOLD FEE PILL on the same line.
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _boardName(board),
+                          style: const TextStyle(
+                            color: AppTheme.cream,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppTheme.gold,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          fmtCoins(boot),
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -394,15 +537,20 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    tr('live_pot', {'n': fmtNum(pot)}),
-                    style: const TextStyle(
-                        color: AppTheme.gold,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13),
+                    betting
+                        ? tr('live_pot', {'n': fmtNum(pot)})
+                        : tr('waiting_for_next_hand'),
+                    style: TextStyle(
+                      color: betting ? AppTheme.gold : AppTheme.muted,
+                      fontWeight:
+                          betting ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             if (full)
               Container(
                 padding:
@@ -420,7 +568,19 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
                 ),
               )
             else
-              const Icon(Icons.chevron_right, color: AppTheme.gold),
+              ElevatedButton(
+                onPressed: _joining ? null : () => _joinBoard(board),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green.shade700,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(tr('sit'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
           ],
         ),
       ),

@@ -10,13 +10,15 @@ import 'api.dart';
 /// change). If the socket cannot connect, or drops, this falls back to
 /// REST polling every 2 s and resumes the socket when it reconnects.
 ///
-/// Polling note: the server has no GET-single-room endpoint, so polling
-/// can only do two things — re-join a *waiting* room (safe: the server
-/// returns the full room for a player already sitting in a waiting room)
-/// and merge the `listRooms` summary (pot / status / connected flags)
-/// into the last full state for an *active* room. A full refresh of an
-/// active room arrives after your own next action (REST returns the
-/// full room). The socket path has none of these limits.
+/// Polling note: polling first tries GET /api/game/rooms/:roomId (new
+/// server), which returns the full room for a seated player. On an old
+/// server that endpoint 404s, so polling falls back to two degraded
+/// paths — re-join a *waiting* room (safe: the server returns the full
+/// room for a player already sitting in a waiting room) and merge the
+/// `listRooms` summary (pot / status / connected flags) into the last
+/// full state for an *active* room. A full refresh of an active room
+/// arrives after your own next action (REST returns the full room).
+/// The socket path has none of these limits.
 ///
 /// Usage:
 /// ```dart
@@ -193,10 +195,30 @@ class MultiplayerSocket {
     if (roomId == null || _disposed) return;
     try {
       final last = _lastRoom;
+      // Tier rooms: try the NEW single-room endpoint first — it returns
+      // the full room (players, hands, turn). Old servers 404/400, in
+      // which case fall through to the summary merge below.
+      final lvl = level;
+      if (lvl == null && last != null) {
+        try {
+          final res = await ApiClient.instance.roomById(roomId);
+          final room = res['room'];
+          if (room is Map<String, dynamic>) {
+            _lastRoom = room;
+            if (!_stateController.isClosed) _stateController.add(room);
+            return;
+          } else if (room is Map) {
+            _lastRoom = Map<String, dynamic>.from(room);
+            if (!_stateController.isClosed) _stateController.add(_lastRoom!);
+            return;
+          }
+        } catch (_) {
+          // Old server — fall through to the list-summary merge.
+        }
+      }
       // Waiting room (legacy level rooms only): re-join is safe and
       // returns the full room. Tier rooms have no re-join endpoint, so
       // fall through to the summary merge instead.
-      final lvl = level;
       if (last != null && last['status'] == 'waiting' && lvl != null) {
         final res = await ApiClient.instance.joinRoom(lvl);
         final room = res['room'];

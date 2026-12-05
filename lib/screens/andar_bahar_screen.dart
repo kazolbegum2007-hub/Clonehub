@@ -334,9 +334,14 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
     return t is int ? t : int.tryParse(t.toString()) ?? 0;
   }
 
-  int get _balanceTotal {
-    final t = _balance?['total'] ?? 0;
-    return t is int ? t : int.tryParse(t.toString()) ?? 0;
+  /// Winning side of the finished round: 'andar' | 'bahar'.
+  String? get _resultSide {
+    if (_phase != 'result') return null;
+    final result =
+        (_live?['result'] ?? _live?['winner'] ?? '').toString().toLowerCase();
+    if (result.contains('andar')) return 'andar';
+    if (result.contains('bahar')) return 'bahar';
+    return null;
   }
 
   void _showError(String msg) {
@@ -401,9 +406,13 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
         appBar: AppBar(
           title: Text(tr('andar_bahar')),
           actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Center(child: LangToggle()),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Center(child: CoinPill(amount: _balanceTotal)),
+              child: Center(child: CoinPill(amount: _transferable)),
             ),
           ],
         ),
@@ -583,9 +592,12 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
     final String key = isAndar ? 'andar' : 'bahar';
     final bool selected = _choice == key;
     final cards = _sideCards(key);
+    // Winning side glows gold on result.
+    final bool isWinner = _resultSide == key;
     return GestureDetector(
       onTap: _bettingOpen ? () => setState(() => _choice = key) : null,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 400),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -597,17 +609,29 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
           ),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? AppTheme.gold : Colors.white24,
-            width: selected ? 3 : 1,
+            color: isWinner
+                ? AppTheme.gold
+                : selected
+                    ? AppTheme.gold
+                    : Colors.white24,
+            width: isWinner || selected ? 3 : 1,
           ),
-          boxShadow: selected
+          boxShadow: isWinner
               ? [
                   BoxShadow(
-                      color: AppTheme.gold.withValues(alpha: 0.5),
-                      blurRadius: 12,
-                      spreadRadius: 1)
+                    color: AppTheme.gold.withValues(alpha: 0.8),
+                    blurRadius: 16,
+                    spreadRadius: 2,
+                  ),
                 ]
-              : null,
+              : selected
+                  ? [
+                      BoxShadow(
+                          color: AppTheme.gold.withValues(alpha: 0.5),
+                          blurRadius: 12,
+                          spreadRadius: 1)
+                    ]
+                  : null,
         ),
         child: Column(
           children: [
@@ -655,34 +679,46 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
         style: const TextStyle(color: Colors.white54, fontSize: 13),
       );
     }
-    return SizedBox(
-      height: 34,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: history.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 6),
-        itemBuilder: (context, i) {
-          final h = history[i];
-          final Color c =
-              h == 'A' ? AppTheme.red : h == 'B' ? AppTheme.blue : Colors.green;
-          return Container(
-            width: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: c,
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: Colors.white30),
-            ),
-            child: Text(
-              h,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13),
-            ),
-          );
-        },
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('road', {'n': fmtNum(history.length)}),
+          style: const TextStyle(color: AppTheme.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 6),
+        // 2-row x 10-column road grid (newest first), not a strip.
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 10,
+            mainAxisSpacing: 5,
+            crossAxisSpacing: 5,
+          ),
+          itemCount: history.length > 20 ? 20 : history.length,
+          itemBuilder: (context, i) {
+            final h = history[i];
+            final Color c =
+                h == 'A' ? AppTheme.red : h == 'B' ? AppTheme.blue : Colors.green;
+            return Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.white30),
+              ),
+              child: Text(
+                h,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -771,7 +807,7 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
   }
 
   Widget _buildChipPicker() {
-    const chips = [10, 50, 100, 500];
+    const chips = [10, 50, 100, 500, 1000];
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: chips.map((v) {

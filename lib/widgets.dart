@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'i18n.dart';
 import 'theme.dart';
 
 /// Original Flutter-drawn widgets — no image assets, no copied art.
@@ -317,7 +318,7 @@ class CoinPill extends StatelessWidget {
           const Text('🪙', style: TextStyle(fontSize: 14)),
           const SizedBox(width: 6),
           Text(
-            '$amount',
+            fmtNum(amount),
             style: const TextStyle(
               color: AppTheme.gold,
               fontWeight: FontWeight.bold,
