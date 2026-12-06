@@ -167,7 +167,10 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     return Scaffold(
       backgroundColor: AppTheme.bg,
       appBar: AppBar(
-        title: Text('Teen Patti — Level ${widget.level}'),
+        backgroundColor: const Color(0xFF10071F),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: Text('Teen Patti · Level ${widget.level}'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -200,40 +203,43 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     );
   }
 
-  /// Green felt oval table with a brown/gold outer rail.
+  /// Elite Purple oval table inspired by the selected Design 6 reference.
   Widget _buildTable(Size size) {
     return Positioned.fill(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: size.width * 0.03,
-          vertical: size.height * 0.06,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(Radius.elliptical(220, 160)),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF5A3A1A), Color(0xFF3A2410)],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-            border: Border.all(color: AppTheme.gold, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Colors.black54, blurRadius: 18, spreadRadius: 2),
-            ],
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.25),
+            radius: 1.15,
+            colors: [Color(0xFF281044), Color(0xFF10071F), Color(0xFF080510)],
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Container(
-              decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.elliptical(200, 145)),
-                gradient: RadialGradient(
-                  colors: [AppTheme.felt, AppTheme.feltDark],
-                  center: Alignment.center,
-                  radius: 0.9,
-                ),
-                border: Border(
-                  top: BorderSide(color: Color(0xFF1E7A46), width: 2),
-                  bottom: BorderSide(color: Color(0xFF065027), width: 2),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(size.width * 0.025, size.height * 0.055,
+              size.width * 0.025, size.height * 0.145),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(Radius.elliptical(240, 170)),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF321052), Color(0xFF1B0B31), Color(0xFF120820)],
+                begin: Alignment.topLeft, end: Alignment.bottomRight,
+              ),
+              border: Border.all(color: const Color(0xFFB84CFF), width: 2.2),
+              boxShadow: const [
+                BoxShadow(color: Color(0xAA9B35FF), blurRadius: 24, spreadRadius: 2),
+                BoxShadow(color: Colors.black87, blurRadius: 22, offset: Offset(0, 10)),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.all(Radius.elliptical(225, 155)),
+                  gradient: const RadialGradient(
+                    center: Alignment.center, radius: 0.95,
+                    colors: [Color(0xFF351451), Color(0xFF210D38), Color(0xFF170925)],
+                  ),
+                  border: Border.all(color: const Color(0x66E1A7FF), width: 1),
                 ),
               ),
             ),
@@ -320,7 +326,7 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
             Text(
               name,
               style: TextStyle(
-                color: isYou ? AppTheme.gold : Colors.white,
+                color: isYou ? const Color(0xFFFFD66B) : Colors.white,
                 fontWeight: isYou ? FontWeight.bold : FontWeight.w500,
                 fontSize: 12,
               ),
@@ -483,9 +489,9 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
           const SizedBox(height: 3),
           LinearProgressIndicator(
             value: _secondsLeft / 15,
-            backgroundColor: Colors.white24,
+            backgroundColor: const Color(0x553B2056),
             valueColor:
-                const AlwaysStoppedAnimation<Color>(AppTheme.gold),
+                const AlwaysStoppedAnimation<Color>(Color(0xFFD77BFF)),
             minHeight: 4,
           ),
         ],
@@ -503,8 +509,12 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         decoration: const BoxDecoration(
-          color: AppTheme.cardBg,
-          border: Border(top: BorderSide(color: Colors.white12)),
+          gradient: LinearGradient(
+            colors: [Color(0xFF211033), Color(0xFF10071F)],
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          ),
+          border: Border(top: BorderSide(color: Color(0xFF8F36C9), width: 1.2)),
+          boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, -5))],
         ),
         child: showBar
             ? Column(

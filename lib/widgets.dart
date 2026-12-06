@@ -35,8 +35,8 @@ class PlayingCard extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.gold.withValues(alpha: .8), width: 1.2),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.gold, width: 1.5),
         ),
         child: Center(
           child: Text(
@@ -60,7 +60,7 @@ class PlayingCard extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.grey.shade300),
         boxShadow: const [
           BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 2)),
@@ -119,14 +119,14 @@ class PokerChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 54,
-        height: 54,
+        width: 56,
+        height: 56,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: _color,
           border: Border.all(
-            color: selected ? AppTheme.gold : Colors.white.withValues(alpha: .72),
-            width: selected ? 2.5 : 1.4,
+            color: selected ? AppTheme.gold : Colors.white,
+            width: selected ? 3 : 2,
           ),
           boxShadow: selected
               ? [
@@ -208,7 +208,7 @@ class AvatarCircle extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-          colors: [Color(0xFFBBA7FF), Color(0xFF7657D8)],
+          colors: [AppTheme.gold, AppTheme.goldDark],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -258,11 +258,11 @@ class GoldButton extends StatelessWidget {
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor:
-              secondary ? AppTheme.cardBg : AppTheme.goldDark,
+              secondary ? AppTheme.cardBg : AppTheme.gold,
           foregroundColor:
-              secondary ? AppTheme.gold : Colors.white,
+              secondary ? AppTheme.gold : Colors.black,
           side: secondary
-              ? BorderSide(color: AppTheme.gold.withValues(alpha: .65))
+              ? const BorderSide(color: AppTheme.gold)
               : null,
         ),
         child: Text(label),
@@ -291,14 +291,7 @@ class SectionTitle extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Container(
-          width: 34,
-          height: 4,
-          decoration: BoxDecoration(
-            color: AppTheme.goldDark,
-            borderRadius: BorderRadius.circular(99),
-          ),
-        ),
+        Container(width: 42, height: 3, color: AppTheme.gold),
       ],
     );
   }
@@ -316,11 +309,8 @@ class CoinPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: AppTheme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.gold.withValues(alpha: .45)),
-        boxShadow: [
-          BoxShadow(color: AppTheme.goldDark.withValues(alpha: .12), blurRadius: 16, offset: const Offset(0, 5)),
-        ],
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.gold),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

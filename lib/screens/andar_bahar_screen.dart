@@ -402,8 +402,11 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
         await _leave();
       },
       child: Scaffold(
-        backgroundColor: AppTheme.bg,
+        backgroundColor: const Color(0xFF0B0614),
         appBar: AppBar(
+          backgroundColor: const Color(0xFF10071F),
+          foregroundColor: Colors.white,
+          elevation: 0,
           title: Text(tr('andar_bahar')),
           actions: [
             const Padding(
@@ -426,8 +429,15 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
                           style: const TextStyle(color: AppTheme.cream)),
                     ),
                   )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
+                : DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0, -0.45), radius: 1.2,
+                        colors: [Color(0xFF291044), Color(0xFF10071F), Color(0xFF080510)],
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 22),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -494,6 +504,7 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
                         ),
                       ],
                     ),
+                    ),
                   ),
       ),
     );
@@ -504,9 +515,10 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppTheme.cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.goldDark),
+        gradient: const LinearGradient(colors: [Color(0xFF32164B), Color(0xFF1A0D2B)]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF9B4DCE), width: 1.1),
+        boxShadow: const [BoxShadow(color: Color(0x553F1760), blurRadius: 14, offset: Offset(0, 5))],
       ),
       child: Column(
         children: [
@@ -558,9 +570,10 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: AppTheme.cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.gold, width: 1.5),
+            gradient: const LinearGradient(colors: [Color(0xFF35164F), Color(0xFF180A29)]),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFC36BFF), width: 1.5),
+            boxShadow: const [BoxShadow(color: Color(0x664F1B78), blurRadius: 18)],
           ),
           child: AnimatedOpacity(
             opacity: middleCard == null ? 0.35 : 1.0,
@@ -602,8 +615,8 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: isAndar
-                ? [const Color(0xFFB71C1C), const Color(0xFF7F0000)]
-                : [const Color(0xFF1565C0), const Color(0xFF0D47A1)],
+                ? [const Color(0xFF69259A), const Color(0xFF32104F)]
+                : [const Color(0xFF351B75), const Color(0xFF17103F)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -791,9 +804,10 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: AppTheme.cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.goldDark),
+        gradient: const LinearGradient(colors: [Color(0xFF32164B), Color(0xFF1A0D2B)]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF9B4DCE), width: 1.1),
+        boxShadow: const [BoxShadow(color: Color(0x553F1760), blurRadius: 14, offset: Offset(0, 5))],
       ),
       child: Text(
         tr('bet_placed', {
