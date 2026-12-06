@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'multiplayer_room_screen.dart';
 import 'wallet_screen.dart';
+import 'modern_three_card_preview.dart';
 
 /// Board selection — the FIRST screen after tapping Teen Patti in the
 /// lobby. Never goes straight to a table.
@@ -334,6 +335,14 @@ class _BoardSelectionScreenState extends State<BoardSelectionScreen> {
       appBar: AppBar(
         title: Text(tr('choose_board')),
         actions: [
+          IconButton(
+            tooltip: 'Preview modern card table',
+            icon: const Icon(Icons.preview_rounded, color: AppTheme.gold),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ModernThreeCardPreview()),
+            ),
+          ),
           const Padding(
             padding: EdgeInsets.only(right: 8),
             child: Center(child: LangToggle()),
