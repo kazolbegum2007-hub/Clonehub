@@ -3,21 +3,22 @@ import 'package:flutter/material.dart';
 /// Dark + gold theme for Patti Circle. No image assets — all art is
 /// Flutter widgets / gradients.
 class AppTheme {
-  static const Color gold = Color(0xFFE9B8FF);
-  static const Color goldDark = Color(0xFF9B4DCE);
-  static const Color bg = Color(0xFF080510);
-  static const Color cardBg = Color(0xFF1A0D2B);
+  static const Color gold = Color(0xFFFFC857);
+  static const Color goldDark = Color(0xFFB7791F);
+  static const Color bg = Color(0xFF090414);
+  static const Color cardBg = Color(0xFF160A27);
   static const Color felt = Color(0xFF351451);
   static const Color feltDark = Color(0xFF170925);
-  static const Color red = Color(0xFFFF668A);
-  static const Color blue = Color(0xFF7B61FF);
-  static const Color cream = Color(0xFFF8EEFF);
-  static const Color muted = Color(0xFFB9A6C9);
+  static const Color red = Color(0xFFFF456B);
+  static const Color blue = Color(0xFF397BFF);
+  static const Color cream = Color(0xFFF8F0FF);
+  static const Color muted = Color(0xFFB8A6CC);
 
   static ThemeData get theme {
     return ThemeData(
       brightness: Brightness.dark,
       scaffoldBackgroundColor: bg,
+      useMaterial3: true,
       primaryColor: gold,
       colorScheme: const ColorScheme.dark(
         primary: gold,
@@ -26,9 +27,10 @@ class AppTheme {
         error: red,
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: bg,
-        foregroundColor: gold,
+        backgroundColor: const Color(0xFF10071F),
+        foregroundColor: cream,
         centerTitle: true,
+        surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
           color: gold,
           fontSize: 20,
@@ -38,11 +40,12 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: gold,
-          foregroundColor: Colors.black,
+          backgroundColor: const Color(0xFF7B16D8),
+          foregroundColor: Colors.white,
           textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xFFCE63FF), width: 1),
           ),
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
         ),

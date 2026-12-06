@@ -402,7 +402,7 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
         await _leave();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF0B0614),
+        backgroundColor: const Color(0xFF090414),
         appBar: AppBar(
           backgroundColor: const Color(0xFF10071F),
           foregroundColor: Colors.white,
@@ -433,7 +433,7 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
                     decoration: const BoxDecoration(
                       gradient: RadialGradient(
                         center: Alignment(0, -0.45), radius: 1.2,
-                        colors: [Color(0xFF291044), Color(0xFF10071F), Color(0xFF080510)],
+                        colors: [Color(0xFF351451), Color(0xFF10071F), Color(0xFF080510)],
                       ),
                     ),
                     child: SingleChildScrollView(
@@ -591,60 +591,13 @@ class _AndarBaharScreenState extends State<AndarBaharScreen> {
   }
 
   Widget _buildBoard() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF32134B), Color(0xFF160A25), Color(0xFF0D0717)],
-        ),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0xFFB84CFF), width: 1.7),
-        boxShadow: const [
-          BoxShadow(color: Color(0x663F1760), blurRadius: 22, spreadRadius: 1),
-          BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, 8)),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.auto_awesome, color: Color(0xFFE9B8FF), size: 15),
-              SizedBox(width: 7),
-              Text('ELITE PURPLE TABLE',
-                style: TextStyle(color: Color(0xFFE9B8FF), fontSize: 11,
-                  fontWeight: FontWeight.w800, letterSpacing: 2.0)),
-              SizedBox(width: 7),
-              Icon(Icons.auto_awesome, color: Color(0xFFE9B8FF), size: 15),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: const RadialGradient(
-                colors: [Color(0xFF3A1854), Color(0xFF211033), Color(0xFF160A25)],
-              ),
-              border: Border.all(color: const Color(0x66E1A7FF)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _sideColumn(isAndar: true)),
-                const SizedBox(width: 10),
-                Expanded(child: _sideColumn(isAndar: false)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text('CHOOSE YOUR SIDE',
-            style: TextStyle(color: Colors.white54, fontSize: 10,
-              letterSpacing: 1.8, fontWeight: FontWeight.w700)),
-        ],
-      ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: _sideColumn(isAndar: true)),
+        const SizedBox(width: 12),
+        Expanded(child: _sideColumn(isAndar: false)),
+      ],
     );
   }
 

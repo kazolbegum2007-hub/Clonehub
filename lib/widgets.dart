@@ -31,18 +31,18 @@ class PlayingCard extends StatelessWidget {
         height: height,
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFFB71C1C), Color(0xFF7F0000)],
+            colors: [Color(0xFF7621B8), Color(0xFF210A3A)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.gold, width: 1.5),
+          border: Border.all(color: const Color(0xFFE0A2FF), width: 1.5),
         ),
         child: Center(
           child: Text(
-            '♠',
+            '✦',
             style: TextStyle(
-              color: AppTheme.gold.withValues(alpha: 0.85),
+              color: const Color(0xFFE8B8FF).withValues(alpha: 0.9),
               fontSize: height * 0.42,
             ),
           ),
@@ -107,11 +107,11 @@ class PokerChip extends StatelessWidget {
   final VoidCallback? onTap;
 
   Color get _color {
-    if (value >= 1000) return Colors.black87;
-    if (value >= 500) return const Color(0xFF6A1B9A);
-    if (value >= 100) return AppTheme.red;
-    if (value >= 50) return AppTheme.blue;
-    return const Color(0xFF2E7D32);
+    if (value >= 1000) return const Color(0xFF9B38E8);
+    if (value >= 500) return const Color(0xFF6820A8);
+    if (value >= 100) return const Color(0xFF4B167E);
+    if (value >= 50) return const Color(0xFF351052);
+    return const Color(0xFF251038);
   }
 
   @override
@@ -125,7 +125,7 @@ class PokerChip extends StatelessWidget {
           shape: BoxShape.circle,
           color: _color,
           border: Border.all(
-            color: selected ? AppTheme.gold : Colors.white,
+            color: selected ? const Color(0xFFFFC857) : const Color(0xFFD7A5FF),
             width: selected ? 3 : 2,
           ),
           boxShadow: selected
@@ -208,7 +208,7 @@ class AvatarCircle extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-          colors: [AppTheme.gold, AppTheme.goldDark],
+          colors: [const Color(0xFFD46BFF), const Color(0xFF6420A8)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -258,12 +258,11 @@ class GoldButton extends StatelessWidget {
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor:
-              secondary ? AppTheme.cardBg : AppTheme.gold,
-          foregroundColor:
-              secondary ? AppTheme.gold : Colors.black,
-          side: secondary
-              ? const BorderSide(color: AppTheme.gold)
-              : null,
+              secondary ? const Color(0xFF1B0C2B) : const Color(0xFF7717C8),
+          foregroundColor: Colors.white,
+          side: const BorderSide(color: Color(0xFFC45BFF), width: 1.1),
+          elevation: secondary ? 0 : 8,
+          shadowColor: const Color(0xFF9B35FF),
         ),
         child: Text(label),
       ),
@@ -308,9 +307,9 @@ class CoinPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: AppTheme.cardBg,
+        color: const Color(0xFF1C0B30),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.gold),
+        border: Border.all(color: const Color(0xFF9B35FF)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -320,7 +319,7 @@ class CoinPill extends StatelessWidget {
           Text(
             fmtNum(amount),
             style: const TextStyle(
-              color: AppTheme.gold,
+              color: const Color(0xFFFFD36B),
               fontWeight: FontWeight.bold,
               fontSize: 15,
             ),

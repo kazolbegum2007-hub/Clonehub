@@ -221,12 +221,13 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
             decoration: BoxDecoration(
               borderRadius: const BorderRadius.all(Radius.elliptical(240, 170)),
               gradient: const LinearGradient(
-                colors: [Color(0xFF321052), Color(0xFF1B0B31), Color(0xFF120820)],
+                colors: [Color(0xFF421466), Color(0xFF260D43), Color(0xFF160923)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
               ),
-              border: Border.all(color: const Color(0xFFB84CFF), width: 2.2),
+              border: Border.all(color: const Color(0xFFD16BFF), width: 2.4),
               boxShadow: const [
-                BoxShadow(color: Color(0xAA9B35FF), blurRadius: 24, spreadRadius: 2),
+                BoxShadow(color: Color(0xCC9B35FF), blurRadius: 28, spreadRadius: 3),
+                BoxShadow(color: Color(0x66D66BFF), blurRadius: 8, spreadRadius: 1),
                 BoxShadow(color: Colors.black87, blurRadius: 22, offset: Offset(0, 10)),
               ],
             ),
@@ -237,9 +238,9 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
                   borderRadius: const BorderRadius.all(Radius.elliptical(225, 155)),
                   gradient: const RadialGradient(
                     center: Alignment.center, radius: 0.95,
-                    colors: [Color(0xFF351451), Color(0xFF210D38), Color(0xFF170925)],
+                    colors: [Color(0xFF42175F), Color(0xFF2A1045), Color(0xFF1A0B2C)],
                   ),
-                  border: Border.all(color: const Color(0x66E1A7FF), width: 1),
+                  border: Border.all(color: const Color(0x99E1A7FF), width: 1.2),
                 ),
               ),
             ),
@@ -250,36 +251,35 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
   }
 
   Widget _buildSeats(Size size) {
-    final players = _players;
-    Map<String, dynamic>? byName(String name) {
-      for (final p in players) {
-        if ((p['name'] ?? '').toString().toLowerCase() == name.toLowerCase()) {
-          return p;
-        }
-      }
-      return null;
-    }
+    // Place real players around the table in a stable, responsive arrangement.
+    // The first three opponent positions mirror the selected reference:
+    // top-centre, left and right. Extra seats are used only when occupied.
+    final you = _you;
+    final opponents = _players.where((p) => !identical(p, you)).toList();
+    const positions = <List<double>>[
+      [0.39, 0.045], // top centre
+      [0.035, 0.30], // left
+      [0.775, 0.30], // right
+      [0.12, 0.54],  // lower left, for larger tables
+      [0.68, 0.54],  // lower right, for larger tables
+    ];
 
     return Stack(
       children: [
-        // Rahim — top-left
-        _seat(size, left: size.width * 0.05, top: size.height * 0.10,
-            player: byName('Rahim')),
-        // Decorative empty seat — top-centre-left
-        _seat(size, left: size.width * 0.30, top: size.height * 0.045,
-            player: null),
-        // Decorative empty seat — top-centre-right
-        _seat(size, left: size.width * 0.58, top: size.height * 0.045,
-            player: null),
-        // Karim — top-right
-        _seat(size, left: size.width * 0.78, top: size.height * 0.10,
-            player: byName('Karim')),
-        // Salma — mid-right
-        _seat(size, left: size.width * 0.80, top: size.height * 0.38,
-            player: byName('Salma')),
-        // You — bottom-centre
-        _seat(size, left: size.width * 0.41, top: size.height * 0.66,
-            player: _you, isYou: true),
+        for (var i = 0; i < opponents.length && i < positions.length; i++)
+          _seat(
+            size,
+            left: size.width * positions[i][0],
+            top: size.height * positions[i][1],
+            player: opponents[i],
+          ),
+        _seat(
+          size,
+          left: size.width * 0.405,
+          top: size.height * 0.66,
+          player: you,
+          isYou: true,
+        ),
       ],
     );
   }
