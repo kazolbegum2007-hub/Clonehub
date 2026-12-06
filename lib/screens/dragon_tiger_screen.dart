@@ -375,11 +375,8 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
         await _leave();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF090414),
+        backgroundColor: AppTheme.bg,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF10071F),
-          foregroundColor: Colors.white,
-          elevation: 0,
           title: Text(tr('dragon_tiger')),
           actions: [
             const Padding(
@@ -402,66 +399,69 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
                           style: const TextStyle(color: AppTheme.cream)),
                     ),
                   )
-                : DecoratedBox(
-                    decoration: const BoxDecoration(
-                      gradient: RadialGradient(
-                        center: Alignment(0, -0.45), radius: 1.2,
-                        colors: [Color(0xFF351451), Color(0xFF10071F), Color(0xFF080510)],
-                      ),
-                    ),
+                : CasinoBackground(
                     child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 22),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildPhaseBar(),
-                        const SizedBox(height: 12),
-                        _buildHistoryStrip(),
-                        const SizedBox(height: 6),
-                        _buildStatsRow(),
-                        const SizedBox(height: 16),
-                        _buildBoard(),
-                        const SizedBox(height: 16),
-                        if (_phase == 'result' && _live != null)
-                          _buildResultBanner(),
-                        if (_waitingSpectator) _buildWaitingBanner(),
-                        if (_hasBet && _phase != 'result')
-                          _buildMyBetBanner(),
-                        const SizedBox(height: 16),
-                        _buildChipPicker(),
-                        const SizedBox(height: 12),
-                        Text(
-                          '${tr('bet', {'n': fmtNum(_chipAmount)})}    ${tr('transferable')}: ${fmtNum(_transferable)}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 14),
-                        ),
-                        const SizedBox(height: 16),
-                        GoldButton(
-                          label: _busy
-                              ? tr('dealing')
-                              : tr('bet_deal',
-                                  {'n': fmtNum(_chipAmount)}),
-                          onPressed:
-                              (_busy || !_bettingOpen) ? null : _placeBet,
-                        ),
-                        if (!_bettingOpen) ...[
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Center(child: DealerFigure(size: 72)),
                           const SizedBox(height: 8),
+                          _buildPhaseBar(),
+                          const SizedBox(height: 12),
+                          _buildHistoryStrip(),
+                          const SizedBox(height: 6),
+                          _buildStatsRow(),
+                          const SizedBox(height: 16),
+                          _buildFeltBoard(),
+                          const SizedBox(height: 16),
+                          if (_phase == 'result' && _live != null)
+                            _buildResultBanner(),
+                          if (_waitingSpectator) _buildWaitingBanner(),
+                          if (_hasBet && _phase != 'result')
+                            _buildMyBetBanner(),
+                          const SizedBox(height: 16),
+                          _buildChipPicker(),
+                          const SizedBox(height: 12),
                           Text(
-                            tr('betting_closed'),
+                            '${tr('bet', {'n': fmtNum(_chipAmount)})}    ${tr('transferable')}: ${fmtNum(_transferable)}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                                color: AppTheme.muted, fontSize: 13),
+                                color: Colors.white70, fontSize: 14),
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            width: double.infinity,
+                            child: SilverButton(
+                              label: _busy
+                                  ? tr('dealing')
+                                  : tr('bet_deal',
+                                      {'n': fmtNum(_chipAmount)}),
+                              tone: SilverTone.teal,
+                              onPressed: (_busy || !_bettingOpen)
+                                  ? null
+                                  : _placeBet,
+                            ),
+                          ),
+                          if (!_bettingOpen) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              tr('betting_closed'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: AppTheme.muted, fontSize: 13),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: SilverButton(
+                              label: tr('leave'),
+                              onPressed: _leave,
+                            ),
                           ),
                         ],
-                        const SizedBox(height: 12),
-                        GoldButton(
-                          label: tr('leave'),
-                          secondary: true,
-                          onPressed: _leave,
-                        ),
-                      ],
-                    ),
+                      ),
                     ),
                   ),
       ),
@@ -472,10 +472,9 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF32164B), Color(0xFF1A0D2B)]),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF9B4DCE), width: 1.1),
-        boxShadow: const [BoxShadow(color: Color(0x553F1760), blurRadius: 14, offset: Offset(0, 5))],
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.goldDark),
       ),
       child: Row(
         children: [
@@ -589,6 +588,33 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
     );
   }
 
+  /// Board on a cyan oval felt panel (v2 table language).
+  Widget _buildFeltBoard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.all(Radius.elliptical(160, 110)),
+        gradient: RadialGradient(
+          colors: [
+            AppTheme.feltCyanLight,
+            AppTheme.feltCyanMid,
+            AppTheme.feltCyan,
+            AppTheme.feltCyanDark,
+            AppTheme.feltCyanDeep,
+          ],
+          center: Alignment.center,
+          radius: 0.95,
+        ),
+        border: Border.fromBorderSide(
+            BorderSide(color: AppTheme.feltRim, width: 8)),
+        boxShadow: [
+          BoxShadow(color: Colors.black54, blurRadius: 14, spreadRadius: 1),
+        ],
+      ),
+      child: _buildBoard(),
+    );
+  }
+
   Widget _buildBoard() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -618,8 +644,8 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: isDragon
-                ? [const Color(0xFF69259A), const Color(0xFF32104F)]
-                : [const Color(0xFF351B75), const Color(0xFF17103F)],
+                ? [const Color(0xFFB71C1C), const Color(0xFF7F0000)]
+                : [const Color(0xFF1565C0), const Color(0xFF0D47A1)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -807,10 +833,9 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF32164B), Color(0xFF1A0D2B)]),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF9B4DCE), width: 1.1),
-        boxShadow: const [BoxShadow(color: Color(0x553F1760), blurRadius: 14, offset: Offset(0, 5))],
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.goldDark),
       ),
       child: Text(
         tr('bet_placed', {

@@ -301,6 +301,21 @@ const Map<String, String> _en = {
   'thinking': 'thinking…',
   'you_won_label': 'You won!',
   'fee_pill': 'Fee ৳{n}',
+  // v2 cyan table (every key exists in bn too)
+  'invite': 'INVITE',
+  'buy': 'Buy',
+  'tip': 'TIP',
+  'good_luck_cards': 'GOOD LUCK WITH YOUR CARDS',
+  'boot_value': 'Boot Value',
+  'current_chaal': 'Current Chaal',
+  'pot_label': 'Pot',
+  'table_info': 'Table Info',
+  'seated': 'Players Seated',
+  'camera_soon': 'Camera: coming soon',
+  'chat_soon': 'Chat: coming soon',
+  'see': 'SEE',
+  'blind_amt': 'Blind {n}',
+  'show_amt': 'Show {n}',
 };
 
 const Map<String, String> _bn = {
@@ -493,4 +508,19 @@ const Map<String, String> _bn = {
   'thinking': 'ভাবছে…',
   'you_won_label': 'আপনি জিতলেন!',
   'fee_pill': 'ফি ৳{n}',
+  // v2 cyan table (every key exists in en too)
+  'invite': 'ইনভাইট',
+  'buy': 'কিনুন',
+  'tip': 'টিপ',
+  'good_luck_cards': 'আপনার কার্ডের জন্য শুভকামনা',
+  'boot_value': 'বুট ভ্যালু',
+  'current_chaal': 'বর্তমান চাল',
+  'pot_label': 'পট',
+  'table_info': 'টেবিল তথ্য',
+  'seated': 'বসা খেলোয়াড়',
+  'camera_soon': 'ক্যামেরা: শীঘ্রই আসছে',
+  'chat_soon': 'চ্যাট: শীঘ্রই আসছে',
+  'see': 'দেখুন',
+  'blind_amt': 'ব্লাইন্ড {n}',
+  'show_amt': 'শো {n}',
 };

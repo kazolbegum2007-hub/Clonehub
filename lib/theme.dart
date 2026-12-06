@@ -3,22 +3,40 @@ import 'package:flutter/material.dart';
 /// Dark + gold theme for Patti Circle. No image assets — all art is
 /// Flutter widgets / gradients.
 class AppTheme {
-  static const Color gold = Color(0xFFFFC857);
-  static const Color goldDark = Color(0xFFB7791F);
-  static const Color bg = Color(0xFF090414);
-  static const Color cardBg = Color(0xFF160A27);
-  static const Color felt = Color(0xFF351451);
-  static const Color feltDark = Color(0xFF170925);
-  static const Color red = Color(0xFFFF456B);
-  static const Color blue = Color(0xFF397BFF);
-  static const Color cream = Color(0xFFF8F0FF);
-  static const Color muted = Color(0xFFB8A6CC);
+  static const Color gold = Color(0xFFF5C542);
+  static const Color goldDark = Color(0xFFC9920E);
+  static const Color bg = Color(0xFF071510);
+  static const Color cardBg = Color(0xFF0A2015);
+  static const Color felt = Color(0xFF0B6B3A);
+  static const Color feltDark = Color(0xFF084E2B);
+  // Cyan/blue felt (v2 table, SellAnyCode-style) — kept alongside the
+  // original green so the lobby theme is untouched.
+  static const Color feltCyanLight = Color(0xFF8FE8F7);
+  static const Color feltCyanMid = Color(0xFF3EC3E2);
+  static const Color feltCyan = Color(0xFF1499C4);
+  static const Color feltCyanDark = Color(0xFF0A6D99);
+  static const Color feltCyanDeep = Color(0xFF075A80);
+  static const Color feltRim = Color(0xFF131A29);
+  static const Color feltCyanOutline = Color(0xFF2ECBE8);
+  static const Color hallBg = Color(0xFF04121C);
+  // Silver action buttons, gold INVITE, orange SEE ribbon.
+  static const Color silverLight = Color(0xFFE8EDF2);
+  static const Color silver = Color(0xFFC0C8D0);
+  static const Color silverDark = Color(0xFF8A94A0);
+  static const Color inviteOrange = Color(0xFFFF8A00);
+  static const Color inviteOrangeDark = Color(0xFFE65100);
+  static const Color tealDark = Color(0xFF0B3D4A);
+  static const Color tealButton = Color(0xFF0E5566);
+  static const Color purpleRing = Color(0xFF9C27B0);
+  static const Color red = Color(0xFFE53935);
+  static const Color blue = Color(0xFF1E88E5);
+  static const Color cream = Color(0xFFFFF8E7);
+  static const Color muted = Color(0xFF9AA3B2);
 
   static ThemeData get theme {
     return ThemeData(
       brightness: Brightness.dark,
       scaffoldBackgroundColor: bg,
-      useMaterial3: true,
       primaryColor: gold,
       colorScheme: const ColorScheme.dark(
         primary: gold,
@@ -27,10 +45,9 @@ class AppTheme {
         error: red,
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: const Color(0xFF10071F),
-        foregroundColor: cream,
+        backgroundColor: bg,
+        foregroundColor: gold,
         centerTitle: true,
-        surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
           color: gold,
           fontSize: 20,
@@ -40,12 +57,11 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF7B16D8),
-          foregroundColor: Colors.white,
+          backgroundColor: gold,
+          foregroundColor: Colors.black,
           textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFCE63FF), width: 1),
+            borderRadius: BorderRadius.circular(12),
           ),
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
         ),

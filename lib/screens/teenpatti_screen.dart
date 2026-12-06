@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../i18n.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'wallet_screen.dart';
 
-/// Teen Patti table screen — green felt oval table, 6 seats, centre pot,
-/// bottom action bar. Talks to the Node.js backend via [ApiClient].
+/// Teen Patti table screen — v2 cyan/blue oval felt over the
+/// casino-hall background, dealer figure, gold INVITE seats, silver
+/// PACK/SHOW + CHAAL action bar. Talks to the Node.js backend via
+/// [ApiClient]. Bot logic unchanged.
 class TeenPattiScreen extends StatefulWidget {
   final int level;
 
@@ -167,11 +171,12 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     return Scaffold(
       backgroundColor: AppTheme.bg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF10071F),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: Text('Teen Patti · Level ${widget.level}'),
+        title: Text('${tr('teen_patti')} — Level ${fmtNum(widget.level)}'),
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 8),
+            child: Center(child: LangToggle()),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Center(child: CoinPill(amount: _walletTransferable)),
@@ -180,106 +185,153 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
       ),
       body: game == null
           ? const Center(child: CircularProgressIndicator())
-          : Stack(
-              children: [
-                _buildTable(size),
-                _buildSeats(size),
-                _buildCentre(size),
-                _buildTimerBar(),
-                if (busy)
-                  const Positioned(
-                    top: 8,
-                    right: 16,
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+          : CasinoBackground(
+              child: Stack(
+                children: [
+                  _buildTable(size),
+                  _buildTopRow(),
+                  _buildDealer(size),
+                  _buildSeats(size),
+                  _buildCentre(size),
+                  _buildTimerBar(),
+                  if (busy)
+                    const Positioned(
+                      top: 8,
+                      right: 16,
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     ),
-                  ),
-                if (_isFinished) _buildWinnerOverlay(),
-                _buildActionBar(),
-              ],
+                  if (_isFinished) _buildWinnerOverlay(),
+                  _buildActionBar(),
+                ],
+              ),
             ),
     );
   }
 
-  /// Elite Purple oval table inspired by the selected Design 6 reference.
-  Widget _buildTable(Size size) {
-    return Positioned.fill(
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -0.25),
-            radius: 1.15,
-            colors: [Color(0xFF281044), Color(0xFF10071F), Color(0xFF080510)],
-          ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(size.width * 0.025, size.height * 0.055,
-              size.width * 0.025, size.height * 0.145),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.all(Radius.elliptical(240, 170)),
-              gradient: const LinearGradient(
-                colors: [Color(0xFF421466), Color(0xFF260D43), Color(0xFF160923)],
-                begin: Alignment.topLeft, end: Alignment.bottomRight,
+  void _comingSoon(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Top row of the felt: Buy pill (opens Wallet — coins come only
+  /// from a dealer, never free) + camera / gear / chat. Camera and
+  /// chat are coming-soon toasts only; gear opens the table-info popup.
+  Widget _buildTopRow() {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: MediaQuery.of(context).size.height * 0.088,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            BuyPill(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const WalletScreen()),
               ),
-              border: Border.all(color: const Color(0xFFD16BFF), width: 2.4),
-              boxShadow: const [
-                BoxShadow(color: Color(0xCC9B35FF), blurRadius: 28, spreadRadius: 3),
-                BoxShadow(color: Color(0x66D66BFF), blurRadius: 8, spreadRadius: 1),
-                BoxShadow(color: Colors.black87, blurRadius: 22, offset: Offset(0, 10)),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TableRoundButton(
+                  icon: Icons.videocam,
+                  onTap: () => _comingSoon(tr('camera_soon')),
+                ),
+                const SizedBox(width: 8),
+                TableRoundButton(
+                  icon: Icons.settings,
+                  onTap: () => TableInfoPopup.show(
+                    context,
+                    boot: _boot,
+                    chaal: _chaal,
+                    pot: _pot,
+                    seated: _players.length,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TableRoundButton(
+                  icon: Icons.chat_bubble_outline,
+                  onTap: () => _comingSoon(tr('chat_soon')),
+                ),
               ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.all(Radius.elliptical(225, 155)),
-                  gradient: const RadialGradient(
-                    center: Alignment.center, radius: 0.95,
-                    colors: [Color(0xFF42175F), Color(0xFF2A1045), Color(0xFF1A0B2C)],
-                  ),
-                  border: Border.all(color: const Color(0x99E1A7FF), width: 1.2),
-                ),
-              ),
-            ),
-          ),
+          ],
         ),
       ),
     );
   }
 
+  /// Drawn dealer figure at the top centre of the felt.
+  Widget _buildDealer(Size size) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: size.height * 0.082,
+      child: Center(
+        child: DealerFigure(
+          size: 84,
+          onTip: () => _comingSoon(tr('coming_soon')),
+        ),
+      ),
+    );
+  }
+
+  int get _boot {
+    final b = game?['boot'] ?? game?['minBet'] ?? _chaal;
+    return b is int ? b : int.tryParse(b.toString()) ?? _chaal;
+  }
+
+  /// Cyan/blue oval felt over the casino-hall background (v2 table).
+  Widget _buildTable(Size size) {
+    return Positioned.fill(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: size.width * 0.03,
+          right: size.width * 0.03,
+          top: size.height * 0.075,
+          bottom: size.height * 0.05,
+        ),
+        child: const FeltTable(),
+      ),
+    );
+  }
+
   Widget _buildSeats(Size size) {
-    // Place real players around the table in a stable, responsive arrangement.
-    // The first three opponent positions mirror the selected reference:
-    // top-centre, left and right. Extra seats are used only when occupied.
-    final you = _you;
-    final opponents = _players.where((p) => !identical(p, you)).toList();
-    const positions = <List<double>>[
-      [0.39, 0.045], // top centre
-      [0.035, 0.30], // left
-      [0.775, 0.30], // right
-      [0.12, 0.54],  // lower left, for larger tables
-      [0.68, 0.54],  // lower right, for larger tables
-    ];
+    final players = _players;
+    Map<String, dynamic>? byName(String name) {
+      for (final p in players) {
+        if ((p['name'] ?? '').toString().toLowerCase() == name.toLowerCase()) {
+          return p;
+        }
+      }
+      return null;
+    }
 
     return Stack(
       children: [
-        for (var i = 0; i < opponents.length && i < positions.length; i++)
-          _seat(
-            size,
-            left: size.width * positions[i][0],
-            top: size.height * positions[i][1],
-            player: opponents[i],
-          ),
-        _seat(
-          size,
-          left: size.width * 0.405,
-          top: size.height * 0.66,
-          player: you,
-          isYou: true,
-        ),
+        // Rahim — top-left
+        _seat(size, left: size.width * 0.05, top: size.height * 0.21,
+            player: byName('Rahim')),
+        // Empty seat — top-centre-left (below the dealer)
+        _seat(size, left: size.width * 0.30, top: size.height * 0.185,
+            player: null),
+        // Empty seat — top-centre-right
+        _seat(size, left: size.width * 0.58, top: size.height * 0.185,
+            player: null),
+        // Karim — top-right
+        _seat(size, left: size.width * 0.78, top: size.height * 0.21,
+            player: byName('Karim')),
+        // Salma — mid-right
+        _seat(size, left: size.width * 0.80, top: size.height * 0.40,
+            player: byName('Salma')),
+        // You — bottom-centre
+        _seat(size, left: size.width * 0.41, top: size.height * 0.64,
+            player: _you, isYou: true),
       ],
     );
   }
@@ -313,59 +365,103 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
       left: left,
       top: top,
       child: Opacity(
-        opacity: empty ? 0.45 : 1.0,
+        opacity: empty ? 1.0 : (folded ? 0.6 : 1.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AvatarCircle(
-              name: name,
-              size: 46,
-              goldRing: isYou || isWinner,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              name,
-              style: TextStyle(
-                color: isYou ? const Color(0xFFFFD66B) : Colors.white,
-                fontWeight: isYou ? FontWeight.bold : FontWeight.w500,
-                fontSize: 12,
+            if (empty)
+              const InviteSeat()
+            else ...[
+              AvatarCircle(
+                name: name,
+                size: isYou ? 50 : 46,
+                goldRing: isYou || isWinner,
+                purpleRing: true,
               ),
-            ),
+              const SizedBox(height: 2),
+              Text(
+                name,
+                style: TextStyle(
+                  color: isYou ? AppTheme.gold : Colors.white,
+                  fontWeight: isYou ? FontWeight.bold : FontWeight.w500,
+                  fontSize: 12,
+                ),
+              ),
+            ],
             if (!empty) ...[
               Text(
-                '🪙 $coins',
+                '🪙 ${fmtNum(coins)}',
                 style: const TextStyle(color: Colors.white70, fontSize: 11),
               ),
               _badge(folded: folded, seen: seen, isWinner: isWinner),
               const SizedBox(height: 4),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(3, (i) {
-                  final card =
-                      i < cards.length && cards[i] is Map<String, dynamic>
-                          ? cards[i] as Map<String, dynamic>
-                          : null;
-                  final bool showFaceDown =
-                      faceDown && !(_seeCards && isYou) && card != null;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                    child: AnimatedOpacity(
-                      opacity: _dealt ? 1.0 : 0.0,
-                      duration: const Duration(milliseconds: 300),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        transform: Matrix4.translationValues(
-                            0, _dealt ? 0 : 10, 0),
-                        child: PlayingCard(
-                          card: showFaceDown ? null : card,
-                          faceDown: showFaceDown || card == null,
-                          width: 34,
-                          height: 50,
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(3, (i) {
+                      final card =
+                          i < cards.length && cards[i] is Map<String, dynamic>
+                              ? cards[i] as Map<String, dynamic>
+                              : null;
+                      final bool showFaceDown =
+                          faceDown && !(_seeCards && isYou) && card != null;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                        child: AnimatedOpacity(
+                          opacity: _dealt ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 300),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            transform: Matrix4.translationValues(
+                                0, _dealt ? 0 : 10, 0),
+                            child: PlayingCard(
+                              card: showFaceDown ? null : card,
+                              faceDown: showFaceDown || card == null,
+                              width: isYou ? 40 : 34,
+                              height: isYou ? 58 : 50,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  // Orange SEE ribbon on the hero's hidden (blind) cards.
+                  if (isYou &&
+                      !_seeCards &&
+                      cards.any((c) => c is Map<String, dynamic>))
+                    Positioned(
+                      top: -8,
+                      right: -6,
+                      child: Transform.rotate(
+                        angle: 0.12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [
+                                AppTheme.inviteOrange,
+                                AppTheme.inviteOrangeDark
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white70),
+                          ),
+                          child: Text(
+                            tr('see'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  );
-                }),
+                ],
               ),
               if (_isFinished && handName != null && handName.isNotEmpty)
                 Padding(
@@ -391,16 +487,16 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     String label;
     Color color;
     if (isWinner) {
-      label = 'WINNER';
+      label = tr('winner');
       color = AppTheme.gold;
     } else if (folded) {
-      label = 'Packed';
+      label = tr('packed');
       color = AppTheme.red;
     } else if (seen) {
-      label = 'Seen';
+      label = tr('seen');
       color = Colors.green;
     } else {
-      label = 'Blind';
+      label = tr('blind');
       color = Colors.grey;
     }
     return Container(
@@ -418,57 +514,16 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     );
   }
 
-  /// Centre of the table: pot, chip stack, dealer button.
+  /// Centre of the table (40% height): chip stack + pot pill.
   Widget _buildCentre(Size size) {
     return Positioned(
-      left: size.width * 0.32,
-      top: size.height * 0.30,
-      width: size.width * 0.36,
+      left: 0,
+      right: 0,
+      top: size.height * 0.40,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black45,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppTheme.gold, width: 1.5),
-            ),
-            child: Text(
-              'POT $_pot',
-              style: const TextStyle(
-                color: AppTheme.gold,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PokerChip(value: 10),
-              SizedBox(width: 4),
-              PokerChip(value: 50),
-              SizedBox(width: 4),
-              PokerChip(value: 100),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: 30,
-            height: 30,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'D',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold, color: Colors.black),
-            ),
-          ),
+          PotCluster(pot: _pot),
         ],
       ),
     );
@@ -483,15 +538,15 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '⏱ $_secondsLeft s',
+            tr('turn_seconds', {'s': fmtNum(_secondsLeft)}),
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 3),
           LinearProgressIndicator(
             value: _secondsLeft / 15,
-            backgroundColor: const Color(0x553B2056),
+            backgroundColor: Colors.white24,
             valueColor:
-                const AlwaysStoppedAnimation<Color>(Color(0xFFD77BFF)),
+                const AlwaysStoppedAnimation<Color>(AppTheme.gold),
             minHeight: 4,
           ),
         ],
@@ -499,6 +554,9 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
     );
   }
 
+  /// Silver PACK / SHOW + dark-teal CHAAL cluster (no raise — the bot
+  /// table has no raise action). Same actions as before: chaal, pack,
+  /// show, see/hide.
   Widget _buildActionBar() {
     final bool showBar =
         !_isFinished && game?['status'] == 'active' && !_youFolded;
@@ -509,12 +567,8 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF211033), Color(0xFF10071F)],
-            begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          ),
-          border: Border(top: BorderSide(color: Color(0xFF8F36C9), width: 1.2)),
-          boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, -5))],
+          color: AppTheme.cardBg,
+          border: Border(top: BorderSide(color: AppTheme.goldDark)),
         ),
         child: showBar
             ? Column(
@@ -523,24 +577,29 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: GoldButton(
-                          label: 'Chaal $_chaal',
-                          onPressed: busy ? null : () => _doAction('chaal'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: GoldButton(
-                          label: 'Pack',
-                          secondary: true,
+                        flex: 2,
+                        child: SilverButton(
+                          label: '✕ ${tr('pack')}',
+                          tone: SilverTone.red,
                           onPressed: busy ? null : () => _doAction('pack'),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
-                        child: GoldButton(
-                          label: 'Show',
+                        flex: 2,
+                        child: SilverButton(
+                          label: '✓ ${tr('show')}',
+                          tone: SilverTone.green,
                           onPressed: busy ? null : () => _doAction('show'),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: 5,
+                        child: ChaalCluster(
+                          label: tr('chaal',
+                              {'n': '৳${fmtNum(_chaal)}'}),
+                          onChaal: busy ? null : () => _doAction('chaal'),
                         ),
                       ),
                     ],
@@ -549,7 +608,7 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
                   TextButton(
                     onPressed: () => setState(() => _seeCards = !_seeCards),
                     child: Text(
-                      _seeCards ? '🙈 Hide Cards' : '👁 See Cards',
+                      _seeCards ? tr('hide_cards') : tr('see_cards_seen'),
                       style: const TextStyle(color: AppTheme.gold),
                     ),
                   ),
@@ -557,10 +616,10 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
               )
             : Text(
                 _isFinished
-                    ? 'Hand finished'
+                    ? tr('hand_finished')
                     : _youFolded
-                        ? 'You packed — waiting for the hand to finish'
-                        : 'Waiting…',
+                        ? tr('you_packed')
+                        : tr('waiting'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white60),
               ),
@@ -617,7 +676,9 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
               const Text('🏆', style: TextStyle(fontSize: 40)),
               const SizedBox(height: 8),
               Text(
-                youWon ? 'You won $payout!' : '$winnerText won',
+                youWon
+                    ? tr('you_won', {'n': fmtNum(payout)})
+                    : tr('won', {'name': winnerText}),
                 style: const TextStyle(
                   color: AppTheme.gold,
                   fontSize: 20,
@@ -636,21 +697,26 @@ class _TeenPattiScreenState extends State<TeenPattiScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text('Pot: $pot    Fee: $fee    Payout: $payout',
+              Text(
+                  tr('pot_fee_note', {
+                    'pot': fmtNum(pot),
+                    'fee': fmtNum(fee),
+                    'payout': fmtNum(payout),
+                  }),
                   style: const TextStyle(color: Colors.white70)),
               const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
                     child: GoldButton(
-                      label: 'New Hand',
+                      label: tr('new_hand'),
                       onPressed: busy ? null : _startHand,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: GoldButton(
-                      label: 'Lobby',
+                      label: tr('back_to_lobby'),
                       secondary: true,
                       onPressed: () => Navigator.of(context).pop(),
                     ),

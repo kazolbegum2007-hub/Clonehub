@@ -8,10 +8,12 @@ import '../i18n.dart';
 import '../mp_socket.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'wallet_screen.dart';
 
-/// Multiplayer Teen Patti table — same gold/dark look as
-/// [TeenPattiScreen] (green felt oval, 6 seats, centre pot, action bar)
-/// but driven by a live server room: players come from the room state,
+/// Multiplayer Teen Patti table — v2 cyan/blue oval felt over the
+/// casino-hall background, dealer figure, gold INVITE seats, chip
+/// stack + pot pill, silver PACK/SHOW + CHAAL cluster action bar.
+/// Driven by a live server room: players come from the room state,
 /// not hardcoded bot names. You sit bottom-centre; the turn player gets
 /// a gold ring + countdown from `turnEndsAt`.
 ///
@@ -89,6 +91,28 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     }
     return '${tr('teen_patti')} 👥 — Level ${widget.level ?? ''}';
   }
+
+  /// Header subtitle: tier table · board #N · boot.
+  String get _roomSubtitle {
+    if (_isTierRoom) {
+      final board = _boardName ??
+          (_boardNumber != null
+              ? tr('board', {'n': fmtNum(_boardNumber!)})
+              : tr('teen_patti'));
+      return '$board · ${tr('boot', {'n': fmtNum(_boot)})}';
+    }
+    return tr('teen_patti');
+  }
+
+  /// Board boot: tier boot from the board screen, else the room's boot.
+  int get _boot {
+    if (widget.boot != null) return widget.boot!;
+    return _intOrNull(_room?['boot']) ?? 10;
+  }
+
+  /// What a chaal costs you right now: the table stake, doubled once
+  /// you have seen your cards.
+  int get _chaalCost => _youSeen ? 2 * _chaal : _chaal;
 
   /// "green-3" -> (tier 'green', number 3).
   ({String tier, int number})? _parseBoardId(String id) {
@@ -482,24 +506,21 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
       child: Scaffold(
         backgroundColor: AppTheme.bg,
         appBar: AppBar(
-          title: Text(_roomTitle),
-          actions: [
-            if (_isTierRoom)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: TextButton(
-                  onPressed: _changingBoard ? null : _changeBoard,
-                  child: Text(
-                    _changingBoard
-                        ? tr('changing_board')
-                        : tr('change_board'),
-                    style: const TextStyle(
-                        color: AppTheme.gold,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12),
-                  ),
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_roomTitle),
+              Text(
+                _roomSubtitle,
+                style: const TextStyle(
+                  color: AppTheme.muted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.normal,
                 ),
               ),
+            ],
+          ),
+          actions: [
             const Padding(
               padding: EdgeInsets.only(right: 8),
               child: Center(child: LangToggle()),
@@ -516,28 +537,33 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                 ? _buildJoinError()
                 : _room == null
                     ? const Center(child: CircularProgressIndicator())
-                    : Stack(
-                        children: [
-                          _buildTable(size),
-                          _buildSeats(size),
-                          _buildCentre(size),
-                          _buildTimerBar(),
-                          if (_isWaiting) _buildWaitingOverlay(),
-                          if (_youWaiting) _buildSpectatorBanner(),
-                          if (_busy || _changingBoard)
-                            const Positioned(
-                              top: 8,
-                              right: 16,
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2),
+                    : CasinoBackground(
+                        child: Stack(
+                          children: [
+                            _buildTable(size),
+                            _buildBoardBar(),
+                            _buildTopRow(),
+                            _buildDealer(size),
+                            _buildSeats(size),
+                            _buildCentre(size),
+                            _buildTimerBar(),
+                            if (_isWaiting) _buildWaitingOverlay(),
+                            if (_youWaiting) _buildSpectatorBanner(),
+                            if (_busy || _changingBoard)
+                              const Positioned(
+                                top: 8,
+                                right: 16,
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                ),
                               ),
-                            ),
-                          if (_isFinished) _buildWinnerOverlay(),
-                          _buildActionBar(),
-                        ],
+                            if (_isFinished) _buildWinnerOverlay(),
+                            _buildActionBar(),
+                          ],
+                        ),
                       ),
       ),
     );
@@ -571,65 +597,170 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     );
   }
 
-  /// Green felt oval table with a brown/gold outer rail (same as bots).
+  /// Cyan/blue oval felt over the casino-hall background (v2 table).
   Widget _buildTable(Size size) {
     return Positioned.fill(
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: size.width * 0.03,
-          vertical: size.height * 0.06,
+        padding: EdgeInsets.only(
+          left: size.width * 0.03,
+          right: size.width * 0.03,
+          top: size.height * 0.075,
+          bottom: size.height * 0.05,
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(Radius.elliptical(220, 160)),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF5A3A1A), Color(0xFF3A2410)],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-            border: Border.all(color: AppTheme.gold, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Colors.black54, blurRadius: 18, spreadRadius: 2),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Container(
-              decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.elliptical(200, 145)),
-                gradient: RadialGradient(
-                  colors: [AppTheme.felt, AppTheme.feltDark],
-                  center: Alignment.center,
-                  radius: 0.9,
+        child: const FeltTable(),
+      ),
+    );
+  }
+
+  /// Board bar below the header: board info left, gold Change Board
+  /// button right — the ONLY board control inside the table.
+  Widget _buildBoardBar() {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        color: Colors.black38,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                _roomTitle,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
                 ),
-                border: Border(
-                  top: BorderSide(color: Color(0xFF1E7A46), width: 2),
-                  bottom: BorderSide(color: Color(0xFF065027), width: 2),
-                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
+            if (_isTierRoom)
+              GestureDetector(
+                onTap: _changingBoard ? null : _changeBoard,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppTheme.gold, AppTheme.goldDark],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    _changingBoard
+                        ? tr('changing_board')
+                        : '⇄ ${tr('change_board')}',
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
 
-  /// Seat slots around the oval, by seat index 0..5: top row (0-2),
-  /// right side (3), bottom-centre (4), left side (5). You are rendered
-  /// in YOUR seat slot (gold ring), wherever that is.
+  void _showTableInfo() {
+    TableInfoPopup.show(
+      context,
+      boot: _boot,
+      chaal: _chaal,
+      pot: _pot,
+      seated: _players.length,
+    );
+  }
+
+  void _comingSoon(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Top row of the felt: Buy pill top-left (opens Wallet — coins come
+  /// only from a dealer, never free), camera / gear / chat top-right.
+  /// Camera and chat are coming-soon toasts only; gear opens the
+  /// table-info popup.
+  Widget _buildTopRow() {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: MediaQuery.of(context).size.height * 0.088,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            BuyPill(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const WalletScreen()),
+              ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TableRoundButton(
+                  icon: Icons.videocam,
+                  onTap: () => _comingSoon(tr('camera_soon')),
+                ),
+                const SizedBox(width: 8),
+                TableRoundButton(
+                  icon: Icons.settings,
+                  onTap: _showTableInfo,
+                ),
+                const SizedBox(width: 8),
+                TableRoundButton(
+                  icon: Icons.chat_bubble_outline,
+                  onTap: () => _comingSoon(tr('chat_soon')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Drawn dealer figure at the top centre of the felt (TIP tag beside
+  /// it). The TIP tag shows the same coming-soon toast as camera/chat —
+  /// there is no tipping flow in v2.
+  Widget _buildDealer(Size size) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: size.height * 0.082,
+      child: Center(
+        child: DealerFigure(
+          size: 84,
+          onTip: () => _comingSoon(tr('coming_soon')),
+        ),
+      ),
+    );
+  }
+
+  /// Seat slots around the oval, by seat index 0..5: left-top (0),
+  /// top-centre (1, below the dealer), right-top (2), right side (3),
+  /// hero bottom-centre (4), left side (5). You are rendered in YOUR
+  /// seat slot (gold glow), wherever that is.
   List<Offset> _slots(Size size) {
     const seatW = 108.0;
-    const leftX = 6.0;
-    final rightX = size.width - seatW - 6;
+    final leftX = size.width * 0.04;
+    final rightX = size.width - seatW - size.width * 0.04;
     final cx = size.width / 2 - seatW / 2;
     final h = size.height;
     return [
-      Offset(leftX, h * 0.09),
-      Offset(cx, h * 0.03),
-      Offset(rightX, h * 0.09),
-      Offset(rightX, h * 0.36),
-      Offset(cx, h * 0.66),
-      Offset(leftX, h * 0.36),
+      Offset(leftX, h * 0.21),
+      Offset(cx, h * 0.185),
+      Offset(rightX, h * 0.21),
+      Offset(rightX, h * 0.40),
+      Offset(cx, h * 0.62),
+      Offset(leftX, h * 0.40),
     ];
   }
 
@@ -686,14 +817,20 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
       left: left,
       top: top,
       child: Opacity(
+        // Empty seats are dimmed; packed seats dim grey too.
         opacity: empty
-            ? 0.45
-            : (!connected ? 0.55 : 1.0),
+            ? 1.0
+            : (!connected
+                ? 0.55
+                : (folded ? 0.6 : 1.0)),
         child: SizedBox(
           width: 108,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (empty)
+                const InviteSeat()
+              else ...[
               // Timer RING around the turn player's avatar: gold, red
               // under 5 s. The linear bar at the bottom stays too.
               SizedBox(
@@ -717,8 +854,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                       ),
                     AvatarCircle(
                       name: name,
-                      size: 46,
+                      size: isYou ? 50 : 46,
                       goldRing: isYou || isWinner,
+                      purpleRing: true,
                     ),
                   ],
                 ),
@@ -734,6 +872,7 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
+              ],
               if (!empty) ...[
                 Text(
                   player['isBot'] == true
@@ -741,6 +880,25 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                       : '🪙 ${fmtNum(contributed)}',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
+                // Bet pill (gold border) when the player has put coins in.
+                if (contributed > 0)
+                  Container(
+                    margin: const EdgeInsets.only(top: 2),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 7, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: Colors.black45,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: AppTheme.gold, width: 1),
+                    ),
+                    child: Text(
+                      tr('bet', {'n': '৳${fmtNum(contributed)}'}),
+                      style: const TextStyle(
+                          color: AppTheme.gold,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ),
                 _badge(
                   folded: folded,
                   seen: seen,
@@ -782,9 +940,15 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                 if (isTurn && player['isBot'] == true)
                   const _ThinkingDots(),
                 const SizedBox(height: 4),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(3, (i) {
+                // Hero blind cards carry an orange SEE ribbon; other
+                // players' cards stay face-down until showdown.
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(3, (i) {
                     final card = i < cards.length &&
                             cards[i] is Map<String, dynamic>
                         ? cards[i] as Map<String, dynamic>
@@ -816,16 +980,52 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                         child: PlayingCard(
                           card: down ? null : card,
                           faceDown: down,
-                          width: 34,
-                          height: 50,
+                          width: isYou ? 40 : 34,
+                          height: isYou ? 58 : 50,
                         ),
                       ),
                     );
                   }),
+                    ),
+                    if (isYou &&
+                        !seen &&
+                        !_youWaiting &&
+                        cards.any((c) => c is Map<String, dynamic>))
+                      Positioned(
+                        top: -8,
+                        right: -6,
+                        child: Transform.rotate(
+                          angle: 0.12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [
+                                  AppTheme.inviteOrange,
+                                  AppTheme.inviteOrangeDark
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.white70),
+                            ),
+                            child: Text(
+                              tr('see'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 // Hand-rank badge: under YOUR cards whenever you are in
                 // the hand and have cards (the server reveals your own
                 // handName to you); for everyone else only at showdown.
+                // Once seen, your rank shows as a gold pill.
                 if (handName != null &&
                     handName.isNotEmpty &&
                     ((isYou &&
@@ -833,12 +1033,28 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
                         _isFinished))
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      handName,
-                      style: const TextStyle(
-                        color: AppTheme.gold,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                    child: Container(
+                      padding: isYou && seen
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2)
+                          : EdgeInsets.zero,
+                      decoration: isYou && seen
+                          ? BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [AppTheme.gold, AppTheme.goldDark],
+                              ),
+                              borderRadius: BorderRadius.circular(9),
+                            )
+                          : null,
+                      child: Text(
+                        handName,
+                        style: TextStyle(
+                          color: isYou && seen
+                              ? Colors.black
+                              : AppTheme.gold,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -889,57 +1105,16 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     );
   }
 
-  /// Centre of the table: pot, chip stack, dealer button.
+  /// Centre of the table (40% height): chip stack + pot pill.
   Widget _buildCentre(Size size) {
     return Positioned(
-      left: size.width * 0.32,
-      top: size.height * 0.30,
-      width: size.width * 0.36,
+      left: 0,
+      right: 0,
+      top: size.height * 0.40,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black45,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppTheme.gold, width: 1.5),
-            ),
-            child: Text(
-              tr('pot', {'n': fmtNum(_pot)}),
-              style: const TextStyle(
-                color: AppTheme.gold,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PokerChip(value: 10),
-              SizedBox(width: 4),
-              PokerChip(value: 50),
-              SizedBox(width: 4),
-              PokerChip(value: 100),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: 30,
-            height: 30,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'D',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold, color: Colors.black),
-            ),
-          ),
+          PotCluster(pot: _pot),
           if (_mp != null && !_mp!.usingSocket)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -1078,6 +1253,9 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
     );
   }
 
+  /// Bottom action bar — shown ONLY on the hero's turn. Silver
+  /// PACK / SHOW buttons + a dark-teal CHAAL/Blind cluster with a "+"
+  /// raise button. Buttons go dim (38%) when coins are insufficient.
   Widget _buildActionBar() {
     final bool showBar =
         _isActive && !_youFolded && !_youWaiting && _isMyTurn;
@@ -1089,66 +1267,122 @@ class _MultiplayerRoomScreenState extends State<MultiplayerRoomScreen> {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         decoration: const BoxDecoration(
           color: AppTheme.cardBg,
-          border: Border(top: BorderSide(color: Colors.white12)),
+          border: Border(top: BorderSide(color: AppTheme.goldDark)),
         ),
         child: showBar
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Message line (+ Hide toggle once seen) above the
+                  // buttons, then the hand-rank line.
                   Row(
                     children: [
                       Expanded(
-                        child: GoldButton(
-                          label: tr('chaal', {'n': fmtNum(_chaal)}),
-                          onPressed: _busy ? null : () => _doAction('chaal'),
+                        child: Text(
+                          tr('your_turn', {'s': fmtNum(_secondsLeft)}),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      if (_youSeen)
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(
+                                  () => _hideCards = !_hideCards),
+                          child: Text(
+                            _hideCards
+                                ? tr('see_cards_seen')
+                                : tr('hide_cards'),
+                            style: const TextStyle(color: AppTheme.gold),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_youSeen &&
+                      (_you?['handName']?.toString().isNotEmpty ?? false))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [AppTheme.gold, AppTheme.goldDark],
+                          ),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          _you!['handName'].toString(),
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Row(
+                    children: [
                       Expanded(
-                        child: GoldButton(
-                          label: tr('raise'),
-                          onPressed: _busy ? null : () => _doAction('raise'),
+                        flex: 2,
+                        child: SilverButton(
+                          label: '✕ ${tr('pack')}',
+                          tone: SilverTone.red,
+                          onPressed:
+                              _busy ? null : () => _doAction('pack'),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: GoldButton(
-                          label: tr('pack'),
-                          secondary: true,
-                          onPressed: _busy ? null : () => _doAction('pack'),
-                        ),
-                      ),
-                      if (_inHandCount == 2) ...[
-                        const SizedBox(width: 8),
+                      if (!_youSeen) ...[
+                        const SizedBox(width: 6),
                         Expanded(
-                          child: GoldButton(
-                            label: tr('show'),
+                          flex: 2,
+                          child: SilverButton(
+                            label: tr('see'),
+                            onPressed:
+                                (_busy || _walletTransferable < 2 * _chaal)
+                                    ? null
+                                    : () => _doAction('see'),
+                          ),
+                        ),
+                      ],
+                      if (_inHandCount == 2) ...[
+                        const SizedBox(width: 6),
+                        Expanded(
+                          flex: 2,
+                          child: SilverButton(
+                            label: tr('show_amt',
+                                {'n': '৳${fmtNum(_chaal)}'}),
+                            tone: SilverTone.green,
                             onPressed:
                                 _busy ? null : () => _doAction('show'),
                           ),
                         ),
                       ],
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: 5,
+                        child: ChaalCluster(
+                          label: _youSeen
+                              ? tr('chaal',
+                                  {'n': '৳${fmtNum(_chaalCost)}'})
+                              : tr('blind_amt',
+                                  {'n': '৳${fmtNum(_chaal)}'}),
+                          onChaal:
+                              (_busy || _walletTransferable < _chaalCost)
+                                  ? null
+                                  : () => _doAction('chaal'),
+                          onRaise: (_busy ||
+                                  _walletTransferable < 2 * _chaalCost)
+                              ? null
+                              : () => _doAction('raise'),
+                        ),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            if (_youSeen) {
-                              setState(() => _hideCards = !_hideCards);
-                            } else {
-                              _doAction('see');
-                            }
-                          },
-                    child: Text(
-                      _youSeen
-                          ? (_hideCards
-                              ? tr('see_cards_seen')
-                              : tr('hide_cards'))
-                          : tr('see_cards'),
-                      style: const TextStyle(color: AppTheme.gold),
-                    ),
                   ),
                 ],
               )
