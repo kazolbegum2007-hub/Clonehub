@@ -3,16 +3,16 @@ import 'package:flutter/material.dart';
 /// Dark + gold theme for Patti Circle. No image assets — all art is
 /// Flutter widgets / gradients.
 class AppTheme {
-  static const Color gold = Color(0xFFF5C542);
-  static const Color goldDark = Color(0xFFC9920E);
-  static const Color bg = Color(0xFF071510);
-  static const Color cardBg = Color(0xFF0A2015);
-  static const Color felt = Color(0xFF0B6B3A);
-  static const Color feltDark = Color(0xFF084E2B);
-  static const Color red = Color(0xFFE53935);
-  static const Color blue = Color(0xFF1E88E5);
-  static const Color cream = Color(0xFFFFF8E7);
-  static const Color muted = Color(0xFF9AA3B2);
+  static const Color gold = Color(0xFFE9B8FF);
+  static const Color goldDark = Color(0xFF9B4DCE);
+  static const Color bg = Color(0xFF080510);
+  static const Color cardBg = Color(0xFF1A0D2B);
+  static const Color felt = Color(0xFF351451);
+  static const Color feltDark = Color(0xFF170925);
+  static const Color red = Color(0xFFFF668A);
+  static const Color blue = Color(0xFF7B61FF);
+  static const Color cream = Color(0xFFF8EEFF);
+  static const Color muted = Color(0xFFB9A6C9);
 
   static ThemeData get theme {
     return ThemeData(

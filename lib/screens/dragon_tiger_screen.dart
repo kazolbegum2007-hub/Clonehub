@@ -590,13 +590,61 @@ class _DragonTigerScreenState extends State<DragonTigerScreen> {
   }
 
   Widget _buildBoard() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: _sidePanel(isDragon: true)),
-        _tieBox(),
-        Expanded(child: _sidePanel(isDragon: false)),
-      ],
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [Color(0xFF32134B), Color(0xFF160A25), Color(0xFF0D0717)],
+        ),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0xFFB84CFF), width: 1.7),
+        boxShadow: const [
+          BoxShadow(color: Color(0x663F1760), blurRadius: 22, spreadRadius: 1),
+          BoxShadow(color: Colors.black54, blurRadius: 16, offset: Offset(0, 8)),
+        ],
+      ),
+      child: Column(
+        children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.auto_awesome, color: Color(0xFFE9B8FF), size: 15),
+              SizedBox(width: 7),
+              Text('ELITE PURPLE ARENA',
+                style: TextStyle(color: Color(0xFFE9B8FF), fontSize: 11,
+                  fontWeight: FontWeight.w800, letterSpacing: 2.0)),
+              SizedBox(width: 7),
+              Icon(Icons.auto_awesome, color: Color(0xFFE9B8FF), size: 15),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: const RadialGradient(
+                colors: [Color(0xFF3A1854), Color(0xFF211033), Color(0xFF160A25)],
+              ),
+              border: Border.all(color: const Color(0x66E1A7FF)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _sidePanel(isDragon: true)),
+                const SizedBox(width: 6),
+                _tieBox(),
+                const SizedBox(width: 6),
+                Expanded(child: _sidePanel(isDragon: false)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text('DRAGON  •  TIE  •  TIGER',
+            style: TextStyle(color: Colors.white54, fontSize: 10,
+              letterSpacing: 1.6, fontWeight: FontWeight.w700)),
+        ],
+      ),
     );
   }
 
