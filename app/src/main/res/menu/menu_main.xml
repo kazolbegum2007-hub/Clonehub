@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/action_bulk_import"
+        android:title="Bulk profile import (নাম/username/note)" />
+    <item
+        android:id="@+id/action_report_csv"
+        android:title="Report export (CSV)" />
+    <item
+        android:id="@+id/action_report_copy"
+        android:title="Report copy (text)" />
+    <item
         android:id="@+id/action_export"
         android:title="Profile list export (JSON)" />
     <item

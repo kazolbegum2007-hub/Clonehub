@@ -1,5 +1,8 @@
 package com.byteloomlabs.igvault
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -16,12 +19,18 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var adapter: ProfileAdapter
     private lateinit var tvSummary: TextView
+    private lateinit var tvQueueProgress: TextView
+    private lateinit var btnNextQueue: MaterialButton
     private lateinit var tvEmpty: TextView
     private lateinit var etSearch: EditText
     private var allProfiles: MutableList<VaultProfile> = mutableListOf()
@@ -64,6 +73,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val bulkFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val text = contentResolver.openInputStream(uri)?.use { input ->
+                input.readBytes().toString(Charsets.UTF_8)
+            } ?: ""
+            if (text.isBlank()) {
+                toast("ফাইলটা খালি মনে হচ্ছে।")
+            } else {
+                showBulkPreview(text)
+            }
+        } catch (e: Exception) {
+            toast("ফাইল পড়া যায়নি: " + (e.message ?: "অজানা error"))
+        }
+    }
+
+    private val reportCsvLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val csv = VaultStore.reportCsv(VaultStore.refreshAllSessions(this))
+            contentResolver.openOutputStream(uri)?.use { out ->
+                // UTF-8 BOM so Bengali opens correctly in Excel / Google Sheets.
+                out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                out.write(csv.toByteArray(Charsets.UTF_8))
+            }
+            toast("Report export হয়ে গেছে। Google Sheet-এ File > Import করে নিন।")
+        } catch (e: Exception) {
+            toast("Report export করা যায়নি: " + (e.message ?: "অজানা error"))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -72,6 +116,19 @@ class MainActivity : AppCompatActivity() {
         toolbar.inflateMenu(R.menu.menu_main)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_bulk_import -> {
+                    showBulkImportDialog()
+                    true
+                }
+                R.id.action_report_csv -> {
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                    reportCsvLauncher.launch("igvault-report-" + stamp + ".csv")
+                    true
+                }
+                R.id.action_report_copy -> {
+                    copyReportText()
+                    true
+                }
                 R.id.action_export -> {
                     exportLauncher.launch("igvault-profiles.json")
                     true
@@ -89,6 +146,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvSummary = findViewById(R.id.tvSummary)
+        tvQueueProgress = findViewById(R.id.tvQueueProgress)
+        btnNextQueue = findViewById(R.id.btnNextQueue)
+        btnNextQueue.setOnClickListener { openNextInQueue() }
         tvEmpty = findViewById(R.id.tvEmpty)
         etSearch = findViewById(R.id.etSearch)
 
@@ -132,6 +192,16 @@ class MainActivity : AppCompatActivity() {
         }
         tvSummary.text =
             "মোট profile: " + total + "   •   Login আছে: " + loggedIn + "   •   সম্পন্ন: " + done
+        val remaining = total - done
+        tvQueueProgress.text = if (total == 0) {
+            "কাজের queue: এখনো profile নেই। Bulk import বা + দিয়ে যোগ করুন।"
+        } else if (remaining == 0) {
+            "সম্পন্ন " + done + " / মোট " + total + " — সব profile সম্পন্ন।"
+        } else {
+            "সম্পন্ন " + done + " / মোট " + total + "   •   বাকি: " + remaining
+        }
+        // Visually dim when nothing is left, but keep it tappable for the toast.
+        btnNextQueue.alpha = if (remaining > 0) 1.0f else 0.5f
         applyFilter()
     }
 
@@ -154,6 +224,116 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, ProfileActivity::class.java)
         intent.putExtra(ProfileActivity.EXTRA_PROFILE_ID, profile.id)
         startActivity(intent)
+    }
+
+    private fun openNextInQueue() {
+        allProfiles = VaultStore.refreshAllSessions(this)
+        val next = VaultStore.nextIncomplete(allProfiles, null)
+        if (next == null) {
+            if (allProfiles.isEmpty()) {
+                toast("এখনো কোনো profile নেই। আগে Bulk import বা + দিয়ে যোগ করুন।")
+            } else {
+                toast("সব profile সম্পন্ন।")
+            }
+            refresh()
+            return
+        }
+        openProfile(next)
+    }
+
+    private fun showBulkImportDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_bulk_import, null)
+        val etBulk = view.findViewById<EditText>(R.id.etBulkText)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Bulk profile import")
+            .setView(view)
+            .setNegativeButton("বাতিল", null)
+            .setNeutralButton("File থেকে নিন (.txt/.csv)") { _, _ ->
+                bulkFileLauncher.launch(
+                    arrayOf("text/plain", "text/csv", "text/comma-separated-values", "*/*")
+                )
+            }
+            .setPositiveButton("Preview দেখুন", null)
+            .create()
+        dialog.show()
+        // Keep the dialog open when the box is empty instead of losing the text.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val text = etBulk.text?.toString() ?: ""
+            if (text.isBlank()) {
+                toast("আগে list paste করুন, অথবা File থেকে নিন।")
+            } else {
+                dialog.dismiss()
+                showBulkPreview(text)
+            }
+        }
+    }
+
+    private fun showBulkPreview(text: String) {
+        val existing = VaultStore.load(this)
+        val result = VaultStore.parseBulk(text, existing)
+        val skipped = result.skippedDuplicate + result.skippedBlank
+        if (result.candidates.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("কিছু যোগ করা যাবে না")
+                .setMessage(
+                    "যোগ হওয়ার মতো নতুন profile পাওয়া যায়নি।\n" +
+                        "বাদ গেছে: " + skipped + "টা (duplicate/খালি)।" +
+                        extraColumnNote(result.extraColumnLines)
+                )
+                .setPositiveButton("ঠিক আছে", null)
+                .show()
+            return
+        }
+        val previewNames = result.candidates.take(5).joinToString("\n") { c ->
+            if (c.username.isEmpty()) "• " + c.name else "• " + c.name + " (@" + c.username + ")"
+        }
+        val more = if (result.candidates.size > 5) {
+            "\n…আরও " + (result.candidates.size - 5) + "টা"
+        } else {
+            ""
+        }
+        AlertDialog.Builder(this)
+            .setTitle(result.candidates.size.toString() + "টি profile যোগ হবে")
+            .setMessage(
+                previewNames + more +
+                    "\n\nবাদ যাবে: " + skipped + "টা (duplicate/খালি)।" +
+                    extraColumnNote(result.extraColumnLines) +
+                    "\n\nসবগুলোর status হবে \"নতুন\"। Queue-তে এই list-এর ক্রমেই আসবে।"
+            )
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("যোগ করুন") { _, _ ->
+                val list = VaultStore.load(this)
+                list.addAll(VaultStore.bulkToProfiles(result.candidates))
+                VaultStore.save(this, list)
+                refresh()
+                toast(
+                    "যোগ হয়েছে " + result.candidates.size + "টা, বাদ গেছে " +
+                        skipped + "টা (duplicate/খালি)।"
+                )
+            }
+            .show()
+    }
+
+    private fun extraColumnNote(count: Int): String {
+        return if (count > 0) {
+            "\n" + count + "টা লাইনে অতিরিক্ত column বাদ দেওয়া হয়েছে " +
+                "(শুধু নাম, username, note রাখা হয়)।"
+        } else {
+            ""
+        }
+    }
+
+    private fun copyReportText() {
+        val profiles = VaultStore.refreshAllSessions(this)
+        if (profiles.isEmpty()) {
+            toast("Report করার মতো profile নেই।")
+            return
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText("IG Vault report", VaultStore.reportText(profiles))
+        )
+        toast("Report copy হয়েছে। Sheet বা Telegram-এ paste করুন।")
     }
 
     private fun showProfileMenu(profile: VaultProfile, anchor: View) {
@@ -279,7 +459,7 @@ class MainActivity : AppCompatActivity() {
             "এই ফোনে আলাদা login (multi-profile): নেই ✗ (WebView update দরকার)"
         }
         val message =
-            "IG Vault 0.1.0 (Step 1)\n" +
+            "IG Vault 1.1.0\n" +
                 "ByteLoom Labs\n\n" +
                 "কাজ: প্রতিটা Instagram account আলাদা profile-এ রাখা, আর Meta থেকে " +
                 "IG বানানোর ধাপগুলো নিজে হাতে করার সময় status ধরে রাখা।\n\n" +

@@ -82,6 +82,14 @@ class ProfileActivity : AppCompatActivity() {
         toolbar.inflateMenu(R.menu.menu_profile)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_done_next -> {
+                    doneAndNext()
+                    true
+                }
+                R.id.action_skip_next -> {
+                    skipToNext()
+                    true
+                }
                 R.id.action_accounts_center -> {
                     webView.loadUrl(URL_ACCOUNTS_CENTER)
                     true
@@ -219,6 +227,51 @@ class ProfileActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Mark this profile done, then open the next incomplete one (replacing this screen). */
+    private fun doneAndNext() {
+        val current = profile ?: return
+        persistSessionFlag()
+        current.status = VaultStore.STATUS_DONE
+        current.lastOpenedAt = System.currentTimeMillis()
+        VaultStore.upsert(this, current)
+        val next = VaultStore.nextIncomplete(VaultStore.load(this), current.id)
+        if (next == null) {
+            toast("সম্পন্ন হয়েছে। সব profile সম্পন্ন।")
+            finish()
+            return
+        }
+        toast("সম্পন্ন হয়েছে। পরের profile খুলছে: " + next.name)
+        openReplacement(next)
+    }
+
+    /** Open the next incomplete profile in queue order without changing status. */
+    private fun skipToNext() {
+        val current = profile ?: return
+        persistSessionFlag()
+        current.lastOpenedAt = System.currentTimeMillis()
+        VaultStore.upsert(this, current)
+        val next = VaultStore.skipTarget(VaultStore.load(this), current.id)
+        if (next == null) {
+            toast("আর কোনো অসম্পন্ন profile নেই।")
+            return
+        }
+        toast("এড়িয়ে পরেরটা খুলছে: " + next.name)
+        openReplacement(next)
+    }
+
+    /**
+     * Replace this screen with the next profile's screen, so Back returns to
+     * the main list instead of the finished/skipped profile. The old WebView
+     * is destroyed in onDestroy; the new activity sets its own WebView profile
+     * before loading, so logins stay separate.
+     */
+    private fun openReplacement(next: VaultProfile) {
+        val intent = Intent(this, ProfileActivity::class.java)
+        intent.putExtra(EXTRA_PROFILE_ID, next.id)
+        startActivity(intent)
+        finish()
     }
 
     private fun showStatusDialog() {

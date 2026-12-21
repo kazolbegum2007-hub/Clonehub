@@ -6,6 +6,9 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -244,6 +247,243 @@ object VaultStore {
         } catch (e: Exception) {
             // A living WebView may still hold it; deleting the record is enough.
         }
+    }
+
+    // ---------- Work queue ----------
+
+    /**
+     * Queue order: incomplete profiles only, oldest first (createdAt ascending).
+     * Pin does NOT jump the queue, so the order stays predictable.
+     */
+    fun queue(profiles: List<VaultProfile>): List<VaultProfile> {
+        return profiles
+            .filter { it.status != STATUS_DONE }
+            .sortedWith(compareBy<VaultProfile> { it.createdAt }.thenBy { it.id })
+    }
+
+    /** First incomplete profile, optionally excluding one id. */
+    fun nextIncomplete(profiles: List<VaultProfile>, excludeId: String?): VaultProfile? {
+        for (p in queue(profiles)) {
+            if (p.id != excludeId) return p
+        }
+        return null
+    }
+
+    /**
+     * The incomplete profile after [currentId] in queue order, wrapping to the
+     * first incomplete one when current is last. Null when no other incomplete
+     * profile exists.
+     */
+    fun skipTarget(profiles: List<VaultProfile>, currentId: String): VaultProfile? {
+        val q = queue(profiles)
+        if (q.isEmpty()) return null
+        var index = -1
+        for (i in q.indices) {
+            if (q[i].id == currentId) {
+                index = i
+                break
+            }
+        }
+        if (index < 0) {
+            // Current profile is already done (not in queue): start from the top.
+            return nextIncomplete(profiles, currentId)
+        }
+        if (q.size == 1) return null
+        return q[(index + 1) % q.size]
+    }
+
+    // ---------- Bulk import (name / username / note only) ----------
+
+    data class BulkCandidate(val name: String, val username: String, val note: String)
+
+    data class BulkParseResult(
+        val candidates: List<BulkCandidate>,
+        val skippedDuplicate: Int,
+        val skippedBlank: Int,
+        val extraColumnLines: Int
+    )
+
+    private fun splitCsvLine(line: String): List<String> {
+        val fields = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < line.length && line[i + 1] == '"') {
+                        current.append('"')
+                        i++
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    current.append(c)
+                }
+            } else {
+                when (c) {
+                    '"' -> inQuotes = true
+                    ',' -> {
+                        fields.add(current.toString())
+                        current.setLength(0)
+                    }
+                    else -> current.append(c)
+                }
+            }
+            i++
+        }
+        fields.add(current.toString())
+        return fields
+    }
+
+    private fun splitLine(line: String): List<String> {
+        return when {
+            line.contains('\t') -> line.split('\t')
+            line.contains('|') -> line.split('|')
+            line.contains(',') -> splitCsvLine(line)
+            else -> listOf(line)
+        }
+    }
+
+    private fun isHeaderLine(columns: List<String>): Boolean {
+        for (col in columns) {
+            val v = col.trim().lowercase()
+            if (v == "name" || v == "username" || v == "নাম" || v == "ইউজারনেম") return true
+        }
+        return false
+    }
+
+    /**
+     * Parse bulk text: one profile per line, columns name | username | note,
+     * separated by tab, comma, or "|". Only the first 3 columns are ever kept;
+     * extra columns are dropped and counted, never stored. Duplicates (same
+     * non-empty username, or same name+username pair, against existing profiles
+     * and within the batch) are skipped and counted.
+     */
+    fun parseBulk(text: String, existing: List<VaultProfile>): BulkParseResult {
+        val clean = text.removePrefix("\uFEFF")
+        val existingUsernames = mutableSetOf<String>()
+        val existingPairs = mutableSetOf<String>()
+        for (p in existing) {
+            val u = p.username.trim().removePrefix("@").lowercase()
+            if (u.isNotEmpty()) existingUsernames.add(u)
+            existingPairs.add(p.name.trim().lowercase() + "\u0000" + u)
+        }
+
+        val candidates = mutableListOf<BulkCandidate>()
+        var skippedDuplicate = 0
+        var skippedBlank = 0
+        var extraColumnLines = 0
+        var firstContentLine = true
+
+        for (rawLine in clean.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) {
+                skippedBlank++
+                continue
+            }
+            val columns = splitLine(line).map { it.trim().trim('"').trim() }
+            if (firstContentLine && isHeaderLine(columns)) {
+                firstContentLine = false
+                continue
+            }
+            firstContentLine = false
+            if (columns.size > 3) extraColumnLines++
+            val name = columns.getOrElse(0) { "" }
+            val username = columns.getOrElse(1) { "" }.removePrefix("@").trim()
+            val note = columns.getOrElse(2) { "" }
+            if (name.isEmpty()) {
+                skippedBlank++
+                continue
+            }
+            val uKey = username.lowercase()
+            val pairKey = name.lowercase() + "\u0000" + uKey
+            if ((uKey.isNotEmpty() && existingUsernames.contains(uKey)) ||
+                existingPairs.contains(pairKey)
+            ) {
+                skippedDuplicate++
+                continue
+            }
+            candidates.add(BulkCandidate(name, username, note))
+            if (uKey.isNotEmpty()) existingUsernames.add(uKey)
+            existingPairs.add(pairKey)
+        }
+        return BulkParseResult(candidates, skippedDuplicate, skippedBlank, extraColumnLines)
+    }
+
+    /**
+     * Turn parsed candidates into profiles. createdAt is base + index so the
+     * queue order exactly matches the imported list order.
+     */
+    fun bulkToProfiles(candidates: List<BulkCandidate>): List<VaultProfile> {
+        val base = System.currentTimeMillis()
+        val result = mutableListOf<VaultProfile>()
+        for ((index, c) in candidates.withIndex()) {
+            val p = newProfile(c.name, c.username, c.note)
+            p.createdAt = base + index
+            result.add(p)
+        }
+        return result
+    }
+
+    // ---------- Report ----------
+
+    fun formatDate(millis: Long): String {
+        if (millis <= 0L) return ""
+        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(millis))
+    }
+
+    private fun csvField(value: String): String {
+        val needsQuote = value.contains(',') || value.contains('"') ||
+            value.contains('\n') || value.contains('\r')
+        if (!needsQuote) return value
+        return "\"" + value.replace("\"", "\"\"") + "\""
+    }
+
+    /** Report rows in creation order. Username/status/login-flag only. */
+    fun reportCsv(profiles: List<VaultProfile>): String {
+        val ordered = profiles.sortedWith(
+            compareBy<VaultProfile> { it.createdAt }.thenBy { it.id }
+        )
+        val sb = StringBuilder()
+        sb.append("নাম,Username,Status,Login আছে/নেই,তৈরি তারিখ,শেষ খোলা,Note\n")
+        for (p in ordered) {
+            val row = listOf(
+                p.name,
+                if (p.username.isEmpty()) "" else "@" + p.username,
+                statusLabel(p.status),
+                if (p.sessionPresent) "Login আছে" else "Login নেই",
+                formatDate(p.createdAt),
+                formatDate(p.lastOpenedAt),
+                p.note
+            )
+            sb.append(row.joinToString(",") { csvField(it) })
+            sb.append("\n")
+        }
+        return sb.toString()
+    }
+
+    /** Plain-text report for pasting into a Sheet or Telegram. */
+    fun reportText(profiles: List<VaultProfile>): String {
+        val ordered = profiles.sortedWith(
+            compareBy<VaultProfile> { it.createdAt }.thenBy { it.id }
+        )
+        val sb = StringBuilder()
+        var done = 0
+        for (p in ordered) {
+            if (p.status == STATUS_DONE) done++
+        }
+        sb.append("IG Vault report — সম্পন্ন ").append(done)
+            .append(" / মোট ").append(ordered.size).append("\n")
+        for (p in ordered) {
+            sb.append(p.name)
+            if (p.username.isNotEmpty()) sb.append(" | @").append(p.username)
+            sb.append(" | ").append(statusLabel(p.status))
+            sb.append(" | ").append(if (p.sessionPresent) "Login আছে" else "Login নেই")
+            sb.append("\n")
+        }
+        return sb.toString().trimEnd()
     }
 
     /** Export text: names/usernames/notes/status/pin only. No cookies, no passwords. */

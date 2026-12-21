@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/action_done_next"
+        android:title="সম্পন্ন করে পরেরটা" />
+    <item
+        android:id="@+id/action_skip_next"
+        android:title="এড়িয়ে পরেরটা (Skip)" />
+    <item
         android:id="@+id/action_accounts_center"
         android:title="Accounts Center (Meta থেকে IG)" />
     <item
