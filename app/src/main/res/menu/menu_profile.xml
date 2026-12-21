@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/action_accounts_center"
+        android:title="Accounts Center (Meta থেকে IG)" />
+    <item
+        android:id="@+id/action_ig_home"
+        android:title="IG Home" />
+    <item
+        android:id="@+id/action_ig_login"
+        android:title="IG Login" />
+    <item
+        android:id="@+id/action_reload"
+        android:title="Reload" />
+    <item
+        android:id="@+id/action_status"
+        android:title="Status বদলান" />
+    <item
+        android:id="@+id/action_deep_reset"
+        android:title="Deep Reset (শুধু এই profile)" />
+</menu>

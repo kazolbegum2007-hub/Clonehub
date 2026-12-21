@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App name: change here later if the final name changes. -->
+    <string name="app_name">IG Vault</string>
+    <string name="developer_name">ByteLoom Labs</string>
+</resources>
